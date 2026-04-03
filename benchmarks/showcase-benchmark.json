@@ -1,0 +1,49 @@
+{
+  "name": "showcase-benchmark",
+  "defaults": {
+    "topK": 4,
+    "branchWidth": 3,
+    "maxVisits": 16,
+    "reasoner": "heuristic"
+  },
+  "cases": [
+    {
+      "id": "survival-duration",
+      "category": "contract",
+      "query": "Which obligations survive termination and how long do they last?",
+      "expectations": {
+        "expectedTitleIncludes": ["Survival"],
+        "expectedBreadcrumbIncludes": ["Survival"],
+        "expectedMatchIncludes": ["termination", "survive"],
+        "expectedAnswerIncludes": ["three years"],
+        "minCitations": 1,
+        "minConfidence": 0.2
+      }
+    },
+    {
+      "id": "liability-cap",
+      "category": "contract",
+      "query": "What caps liability under this agreement?",
+      "expectations": {
+        "expectedTitleIncludes": ["Liability", "Liability Cap"],
+        "expectedBreadcrumbIncludes": ["Liability"],
+        "expectedMatchIncludes": ["liability", "cap"],
+        "expectedAnswerIncludes": ["not exceed", "twelve months"],
+        "minCitations": 1
+      }
+    },
+    {
+      "id": "production-access-controls",
+      "category": "security",
+      "query": "What security controls are required for production access?",
+      "expectations": {
+        "expectedTitleIncludes": ["Access Control", "Authentication"],
+        "expectedBreadcrumbIncludes": ["Access Control"],
+        "expectedMatchIncludes": ["security", "access"],
+        "expectedAnswerIncludes": ["business need", "multi-factor authentication"],
+        "minCitations": 2,
+        "minConfidence": 0.2
+      }
+    }
+  ]
+}

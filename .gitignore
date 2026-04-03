@@ -1,0 +1,29 @@
+node_modules/
+
+# Local tooling and editor metadata
+.qodo/
+.idea/
+.vscode/
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+.npmrc
+
+# Runtime and generated outputs
+artifacts/
+reports/
+uploads/
+var/
+*.log
+
+# OS clutter
+.DS_Store
+Thumbs.db
+
+# Optional local coverage/output folders
+coverage/
+dist/
+tmp/
+temp/

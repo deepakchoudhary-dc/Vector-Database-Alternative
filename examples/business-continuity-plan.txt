@@ -1,0 +1,17 @@
+Business Continuity Plan
+
+1. Critical Recovery Objectives
+
+The customer dashboard service has a recovery time objective of four hours.
+The billing platform has a recovery time objective of twelve hours.
+The core transaction database has a recovery point objective of fifteen minutes.
+The analytics warehouse has a recovery point objective of twenty-four hours.
+
+2. Workforce Continuity
+
+Department leaders must maintain cross-training coverage for critical roles.
+Remote work procedures must be tested at least once every six months.
+
+3. Exercising
+
+The organization must run at least two tabletop continuity exercises and one live failover exercise each calendar year.

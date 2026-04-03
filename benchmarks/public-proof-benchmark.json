@@ -1,0 +1,455 @@
+{
+  "name": "public-proof-benchmark",
+  "defaults": {
+    "topK": 4,
+    "branchWidth": 3,
+    "maxVisits": 20,
+    "reasoner": "heuristic"
+  },
+  "cases": [
+    {
+      "id": "survival-duration",
+      "category": "contract",
+      "query": "Which obligations survive termination and how long do they last?",
+      "expectations": {
+        "expectedTitleIncludes": ["Survival"],
+        "expectedBreadcrumbIncludes": ["Survival"],
+        "expectedAnswerIncludes": ["three years"],
+        "forbiddenAnswerIncludes": ["fifteen days", "thirty days"],
+        "minCitations": 1
+      }
+    },
+    {
+      "id": "liability-cap",
+      "category": "contract",
+      "query": "What caps liability under this agreement?",
+      "expectations": {
+        "expectedTitleIncludes": ["Liability Cap"],
+        "expectedBreadcrumbIncludes": ["Liability"],
+        "expectedAnswerIncludes": ["not exceed", "twelve months"],
+        "minCitations": 1
+      }
+    },
+    {
+      "id": "production-access-controls",
+      "category": "security",
+      "query": "What security controls are required for production access?",
+      "expectations": {
+        "expectedBreadcrumbIncludes": ["Access Control"],
+        "expectedAnswerIncludes": ["business need", "multi-factor authentication"],
+        "minCitations": 2
+      }
+    },
+    {
+      "id": "subprocessor-notice",
+      "category": "privacy",
+      "query": "How much notice is required before appointing a new subprocessor?",
+      "expectations": {
+        "expectedTitleIncludes": ["Notice"],
+        "expectedBreadcrumbIncludes": ["Subprocessors"],
+        "expectedAnswerIncludes": ["thirty days"],
+        "minCitations": 1
+      }
+    },
+    {
+      "id": "breach-notification-window",
+      "category": "privacy",
+      "query": "When must the processor notify the controller about a confirmed personal data breach?",
+      "expectations": {
+        "expectedTitleIncludes": ["Security Incidents"],
+        "expectedAnswerIncludes": ["forty-eight hours"],
+        "minCitations": 1
+      }
+    },
+    {
+      "id": "critical-vendor-evidence",
+      "category": "vendor-risk",
+      "query": "What evidence must critical and high-risk vendors provide?",
+      "expectations": {
+        "expectedTitleIncludes": ["Evidence Requirements"],
+        "expectedAnswerIncludes": ["SOC 2 Type II", "ISO 27001"],
+        "minCitations": 1
+      }
+    },
+    {
+      "id": "critical-remediation-plan",
+      "category": "vendor-risk",
+      "query": "How quickly do critical vendor findings need an approved remediation plan?",
+      "expectations": {
+        "expectedTitleIncludes": ["Remediation Timelines"],
+        "expectedAnswerIncludes": ["fifteen days"],
+        "minCitations": 1
+      }
+    },
+    {
+      "id": "dashboard-rto",
+      "category": "continuity",
+      "query": "What is the recovery time objective for the customer dashboard service?",
+      "expectations": {
+        "expectedTitleIncludes": ["Critical Recovery Objectives"],
+        "expectedAnswerIncludes": ["four hours"],
+        "minCitations": 1
+      }
+    },
+    {
+      "id": "transaction-db-rpo",
+      "category": "continuity",
+      "query": "What is the recovery point objective for the core transaction database?",
+      "expectations": {
+        "expectedTitleIncludes": ["Critical Recovery Objectives"],
+        "expectedAnswerIncludes": ["fifteen minutes"],
+        "minCitations": 1
+      }
+    },
+    {
+      "id": "support-record-retention",
+      "category": "privacy",
+      "query": "How long are customer support tickets retained?",
+      "expectations": {
+        "expectedTitleIncludes": ["Support Records"],
+        "expectedAnswerIncludes": ["three years"],
+        "minCitations": 1
+      }
+    },
+    {
+      "id": "deleted-account-backups",
+      "category": "privacy",
+      "query": "When do backups containing deleted account data expire?",
+      "expectations": {
+        "expectedTitleIncludes": ["Deleted Account Backups"],
+        "expectedAnswerIncludes": ["thirty-five days"],
+        "minCitations": 1
+      }
+    },
+    {
+      "id": "emergency-change-review",
+      "category": "change-management",
+      "query": "When must emergency changes receive retrospective review?",
+      "expectations": {
+        "expectedTitleIncludes": ["Emergency Changes"],
+        "expectedAnswerIncludes": ["two business days"],
+        "minCitations": 1
+      }
+    },
+    {
+      "id": "high-risk-change-approval",
+      "category": "change-management",
+      "query": "What approval is needed for high-risk changes?",
+      "expectations": {
+        "expectedTitleIncludes": ["High-Risk Changes"],
+        "expectedAnswerIncludes": ["Change Advisory Board approval", "weekly CAB review"],
+        "minCitations": 1
+      }
+    },
+    {
+      "id": "sev1-response-target",
+      "category": "support",
+      "query": "What are the response and update targets for Severity 1 incidents?",
+      "expectations": {
+        "expectedTitleIncludes": ["Response Targets"],
+        "expectedAnswerIncludes": ["fifteen minutes", "thirty minutes"],
+        "minCitations": 1
+      }
+    },
+    {
+      "id": "procurement-ai-review",
+      "category": "procurement",
+      "query": "Which teams must review contracts involving customer data or AI processing?",
+      "expectations": {
+        "expectedTitleIncludes": ["Security and Legal Review"],
+        "expectedAnswerIncludes": ["Security", "Legal"],
+        "minCitations": 1
+      }
+    },
+    {
+      "id": "procurement-threshold",
+      "category": "procurement",
+      "query": "What approvals are required for purchases above twenty-five thousand dollars?",
+      "expectations": {
+        "expectedTitleIncludes": ["Approval Thresholds"],
+        "expectedAnswerIncludes": ["Finance", "Vice President"],
+        "minCitations": 1
+      }
+    },
+    {
+      "id": "dormant-account-disablement",
+      "category": "identity",
+      "query": "After how many days of inactivity must dormant user accounts be disabled?",
+      "expectations": {
+        "expectedTitleIncludes": ["Dormant Accounts"],
+        "expectedAnswerIncludes": ["forty-five days"],
+        "minCitations": 1
+      }
+    },
+    {
+      "id": "quarterly-access-review",
+      "category": "identity",
+      "query": "How often do managers need to review active access for their teams?",
+      "expectations": {
+        "expectedTitleIncludes": ["Access Reviews"],
+        "expectedAnswerIncludes": ["every quarter"],
+        "minCitations": 1
+      }
+    },
+    {
+      "id": "dr-failover-criteria",
+      "category": "resilience",
+      "query": "When must teams initiate regional failover during a disaster?",
+      "expectations": {
+        "expectedTitleIncludes": ["Failover Criteria"],
+        "expectedAnswerIncludes": ["sixty minutes", "primary cloud region becomes unavailable"],
+        "minCitations": 1
+      }
+    },
+    {
+      "id": "dr-exercise-frequency",
+      "category": "resilience",
+      "query": "How often are disaster recovery simulation exercises required?",
+      "expectations": {
+        "expectedTitleIncludes": ["Exercising"],
+        "expectedAnswerIncludes": ["two full simulation exercises each calendar year"],
+        "minCitations": 1
+      }
+    },
+    {
+      "id": "acceptable-use-prohibitions",
+      "category": "acceptable-use",
+      "query": "Which activities are prohibited by the acceptable use policy?",
+      "expectations": {
+        "expectedTitleIncludes": ["Prohibited Activities"],
+        "expectedAnswerIncludes": ["share credentials", "distribute malware", "reverse engineer"],
+        "minCitations": 1
+      }
+    },
+    {
+      "id": "termination-deletion-window",
+      "category": "contract",
+      "query": "How soon must the provider return client materials and certify deletion after termination?",
+      "expectations": {
+        "expectedTitleIncludes": ["Effect of Termination"],
+        "expectedAnswerIncludes": ["fifteen days"],
+        "minCitations": 1
+      }
+    },
+    {
+      "id": "quarterly-privileged-review",
+      "category": "contract",
+      "query": "How often must privileged access be reviewed under the agreement?",
+      "expectations": {
+        "expectedTitleIncludes": ["Security Obligations"],
+        "expectedAnswerIncludes": ["once every quarter"],
+        "minCitations": 1
+      }
+    },
+    {
+      "id": "liability-excluded-claims",
+      "category": "contract",
+      "query": "Which claims are excluded from the liability cap?",
+      "expectations": {
+        "expectedTitleIncludes": ["Excluded Claims"],
+        "expectedAnswerIncludes": ["breaches of confidentiality", "gross negligence", "willful misconduct"],
+        "minCitations": 1
+      }
+    },
+    {
+      "id": "privileged-approval-recording",
+      "category": "security",
+      "query": "What approvals must be recorded before production credentials are activated?",
+      "expectations": {
+        "expectedTitleIncludes": ["Approval Workflow"],
+        "expectedAnswerIncludes": ["Managers must approve initial access", "Security must approve privileged access"],
+        "minCitations": 1
+      }
+    },
+    {
+      "id": "security-log-review",
+      "category": "security",
+      "query": "How long are security logs retained and how often are they reviewed?",
+      "expectations": {
+        "expectedTitleIncludes": ["Logging and Monitoring"],
+        "expectedAnswerIncludes": ["one year", "each business day"],
+        "minCitations": 1
+      }
+    },
+    {
+      "id": "vendor-assessment-frequency",
+      "category": "vendor-risk",
+      "query": "How often are critical and high-risk vendors reassessed?",
+      "expectations": {
+        "expectedTitleIncludes": ["Assessment Frequency"],
+        "expectedAnswerIncludes": ["twelve months", "eighteen months"],
+        "minCitations": 1
+      }
+    },
+    {
+      "id": "vendor-contract-breach-notice",
+      "category": "vendor-risk",
+      "query": "What breach notification timing must vendor contracts include for incidents affecting customer data?",
+      "expectations": {
+        "expectedTitleIncludes": ["Contract Requirements"],
+        "expectedAnswerIncludes": ["twenty-four hours"],
+        "minCitations": 1
+      }
+    },
+    {
+      "id": "remote-work-test-frequency",
+      "category": "continuity",
+      "query": "How often must remote work procedures be tested?",
+      "expectations": {
+        "expectedTitleIncludes": ["Workforce Continuity"],
+        "expectedAnswerIncludes": ["once every six months"],
+        "minCitations": 1
+      }
+    },
+    {
+      "id": "continuity-live-failover-frequency",
+      "category": "continuity",
+      "query": "How often is a live failover continuity exercise required?",
+      "expectations": {
+        "expectedTitleIncludes": ["Exercising"],
+        "expectedAnswerIncludes": ["one live failover exercise each calendar year"],
+        "minCitations": 1
+      }
+    },
+    {
+      "id": "sev2-restoration-target",
+      "category": "support",
+      "query": "What is the restoration target for Severity 2 incidents?",
+      "expectations": {
+        "expectedTitleIncludes": ["Restoration Targets"],
+        "expectedAnswerIncludes": ["one business day"],
+        "minCitations": 1
+      }
+    },
+    {
+      "id": "applicant-record-retention",
+      "category": "privacy",
+      "query": "How long are applicant records retained?",
+      "expectations": {
+        "expectedTitleIncludes": ["Recruiting Records"],
+        "expectedAnswerIncludes": ["two years"],
+        "minCitations": 1
+      }
+    },
+    {
+      "id": "sole-source-purchases",
+      "category": "procurement",
+      "query": "What is required for sole-source purchases?",
+      "expectations": {
+        "expectedTitleIncludes": ["Sole Source"],
+        "expectedAnswerIncludes": ["written business justification", "approval from Procurement"],
+        "minCitations": 1
+      }
+    },
+    {
+      "id": "temporary-privilege-documentation",
+      "category": "security",
+      "query": "What must the incident commander document for temporary privilege elevations?",
+      "expectations": {
+        "expectedTitleIncludes": ["Incident Support"],
+        "expectedAnswerIncludes": ["reason", "duration", "approver"],
+        "minCitations": 1
+      }
+    },
+    {
+      "id": "incident-sev1-classification",
+      "category": "incident-response",
+      "query": "What qualifies as a Severity 1 incident in the incident response handbook?",
+      "expectations": {
+        "expectedTitleIncludes": ["Severity 1 Classification"],
+        "expectedAnswerIncludes": ["total outage", "five minutes", "confirmed compromise of production credentials"],
+        "minCitations": 1
+      }
+    },
+    {
+      "id": "incident-exec-notification",
+      "category": "incident-response",
+      "query": "When must the incident commander notify executives after declaring a Severity 1 incident?",
+      "expectations": {
+        "expectedTitleIncludes": ["Escalation and Notification"],
+        "expectedAnswerIncludes": ["thirty minutes"],
+        "minCitations": 1
+      }
+    },
+    {
+      "id": "incident-external-communication",
+      "category": "incident-response",
+      "query": "When must external customer communications begin for Severity 1 incidents?",
+      "expectations": {
+        "expectedTitleIncludes": ["Escalation and Notification"],
+        "expectedAnswerIncludes": ["sixty minutes", "Legal approves a delay"],
+        "minCitations": 1
+      }
+    },
+    {
+      "id": "incident-evidence-retention",
+      "category": "incident-response",
+      "query": "How long must Severity 1 and Severity 2 forensic evidence be retained?",
+      "expectations": {
+        "expectedTitleIncludes": ["Evidence Preservation"],
+        "expectedAnswerIncludes": ["two years"],
+        "minCitations": 1
+      }
+    },
+    {
+      "id": "incident-postmortem-deadline",
+      "category": "incident-response",
+      "query": "When is the post-incident review due after service restoration?",
+      "expectations": {
+        "expectedTitleIncludes": ["Post-Incident Review"],
+        "expectedAnswerIncludes": ["five business days"],
+        "minCitations": 1
+      }
+    },
+    {
+      "id": "payables-retention",
+      "category": "records",
+      "query": "How long are accounts payable records retained?",
+      "expectations": {
+        "expectedTitleIncludes": ["Accounts Payable Records"],
+        "expectedAnswerIncludes": ["seven years"],
+        "minCitations": 1
+      }
+    },
+    {
+      "id": "camera-footage-retention",
+      "category": "records",
+      "query": "How long is office security camera footage retained?",
+      "expectations": {
+        "expectedTitleIncludes": ["Security Camera Footage"],
+        "expectedAnswerIncludes": ["ninety days"],
+        "minCitations": 1
+      }
+    },
+    {
+      "id": "analytics-export-deletion",
+      "category": "records",
+      "query": "When must ad hoc analytics exports be deleted?",
+      "expectations": {
+        "expectedTitleIncludes": ["Product Analytics Exports"],
+        "expectedAnswerIncludes": ["thirty days", "business purpose ends"],
+        "minCitations": 1
+      }
+    },
+    {
+      "id": "legal-hold-suspension",
+      "category": "records",
+      "query": "What happens to normal deletion schedules when Legal issues a hold notice?",
+      "expectations": {
+        "expectedTitleIncludes": ["Legal Hold Exception"],
+        "expectedAnswerIncludes": ["suspended", "hold is released in writing"],
+        "minCitations": 1
+      }
+    },
+    {
+      "id": "recruiting-record-retention",
+      "category": "records",
+      "query": "How long are interview notes for unsuccessful candidates retained?",
+      "expectations": {
+        "expectedTitleIncludes": ["Recruiting Records"],
+        "expectedAnswerIncludes": ["two years"],
+        "minCitations": 1
+      }
+    }
+  ]
+}

@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Mythos Tree RAG</title>
+    <link rel="stylesheet" href="/styles.css">
+  </head>
+  <body>
+    <div class="shell">
+      <header class="hero">
+        <div class="hero__copy">
+          <div class="hero__eyebrow">Vectorless Reasoning Retrieval</div>
+          <h1 class="hero__title">Upload a corpus. Let Mythos reason through it.</h1>
+          <p class="hero__lede">
+            Mythos is built as a vector-database alternative for long professional documents. Instead of blind chunk similarity,
+            it builds a structural tree, traces branch decisions, and retrieves with reasoning that can be inspected.
+          </p>
+          <div class="hero__principles">
+            <div class="principle">No vector DB</div>
+            <div class="principle">Hierarchical document index</div>
+            <div class="principle">Reasoned tree search</div>
+            <div class="principle">Cited answers and traceability</div>
+          </div>
+        </div>
+        <div class="hero__status">
+          <div class="hero__status-title">Runtime</div>
+          <div id="statusStrip" class="status-strip"></div>
+        </div>
+      </header>
+
+      <main class="layout">
+        <aside class="panel panel--sidebar">
+          <div class="panel__header">
+            <div>
+              <div class="panel__eyebrow">Corpus Studio</div>
+              <h2>Ingest documents like a retrieval product, not a dev console.</h2>
+            </div>
+          </div>
+
+          <div id="dropzone" class="dropzone">
+            <div class="dropzone__title">Drop files here</div>
+            <p class="dropzone__copy">Supports `.md`, `.txt`, `.html`, `.rtf`, `.docx`, and `.pdf`.</p>
+            <div class="button-row">
+              <button id="pickFilesBtn" type="button">Add Files</button>
+              <button id="pickFolderBtn" type="button" class="button button--secondary">Add Folder</button>
+            </div>
+            <input id="filePicker" type="file" multiple hidden>
+            <input id="folderPicker" type="file" multiple webkitdirectory hidden>
+          </div>
+
+          <div class="queue">
+            <div class="queue__header">
+              <h3>Upload Queue</h3>
+              <div id="queueMeta" class="queue__meta">No files selected</div>
+            </div>
+            <div id="queueList" class="queue__list empty-state">Select files or a folder to stage a corpus.</div>
+            <div class="button-row">
+              <button id="uploadBtn" type="button">Upload And Index</button>
+              <button id="clearQueueBtn" type="button" class="button button--ghost">Clear Queue</button>
+            </div>
+          </div>
+
+          <div class="button-stack">
+            <button id="loadDemoBtn" type="button" class="button button--secondary">Load Demo Corpus</button>
+            <button id="clearCorpusBtn" type="button" class="button button--ghost">Clear Uploaded Corpus</button>
+          </div>
+
+          <section class="corpus">
+            <div class="section-title">
+              <h3>Active Corpus</h3>
+              <div id="runtimeBadge" class="badge">No active index</div>
+            </div>
+            <div id="corpusSummary" class="summary-grid"></div>
+            <div id="corpusFiles" class="file-list empty-state">No uploaded documents yet.</div>
+          </section>
+        </aside>
+
+        <section class="workspace">
+          <section class="panel panel--workspace">
+            <div class="panel__header">
+              <div>
+                <div class="panel__eyebrow">Query Lab</div>
+                <h2>Ask a question and inspect how Mythos got there.</h2>
+              </div>
+              <div class="query-controls">
+                <label>
+                  Top K
+                  <input id="topKInput" type="number" min="1" value="4">
+                </label>
+                <label>
+                  Branch Width
+                  <input id="branchWidthInput" type="number" min="1" value="3">
+                </label>
+              </div>
+            </div>
+
+            <label class="field">
+              <span>Question</span>
+              <textarea id="queryInput">Which obligations survive termination and how long do they last?</textarea>
+            </label>
+
+            <div class="button-row button-row--query">
+              <button id="answerBtn" type="button">Answer With Citations</button>
+              <button id="retrieveBtn" type="button" class="button button--secondary">Show Relevant Sections</button>
+            </div>
+
+            <div class="workspace-grid">
+              <section class="surface-card">
+                <div class="surface-card__header">
+                  <h3>Answer</h3>
+                  <div id="answerMeta" class="surface-card__meta">No answer yet</div>
+                </div>
+                <div id="answerSurface" class="surface-card__body empty-state">Run a cited answer to populate this pane.</div>
+              </section>
+
+              <section class="surface-card">
+                <div class="surface-card__header">
+                  <h3>Reasoning Trace</h3>
+                  <div id="traceMeta" class="surface-card__meta">No trace yet</div>
+                </div>
+                <div id="traceSurface" class="surface-card__body empty-state">Retrieval branch decisions will appear here.</div>
+              </section>
+
+              <section class="surface-card surface-card--full">
+                <div class="surface-card__header">
+                  <h3>Retrieved Sections</h3>
+                  <div id="resultsMeta" class="surface-card__meta">No results yet</div>
+                </div>
+                <div id="resultsSurface" class="surface-card__body empty-state">Relevant sections and paragraph leaves will appear here.</div>
+              </section>
+            </div>
+          </section>
+
+          <section class="panel panel--validation">
+            <div class="panel__header">
+              <div>
+                <div class="panel__eyebrow">Validation</div>
+                <h2>Prove the runtime corpus against the public benchmark.</h2>
+              </div>
+              <div class="badge badge--muted">Benchmark: public-proof-benchmark</div>
+            </div>
+
+            <div class="button-row">
+              <button id="evaluateBtn" type="button" class="button button--secondary">Run Evaluation</button>
+              <button id="compareBtn" type="button">Compare To Baselines</button>
+              <button id="treeBtn" type="button" class="button button--ghost">Inspect Tree</button>
+            </div>
+
+            <div class="validation-grid">
+              <section class="surface-card">
+                <div class="surface-card__header">
+                  <h3>Scoreboard</h3>
+                  <div id="validationMeta" class="surface-card__meta">No benchmark run yet</div>
+                </div>
+                <div id="validationSurface" class="surface-card__body empty-state">Benchmark metrics and category breakdowns will render here.</div>
+              </section>
+
+              <section class="surface-card">
+                <div class="surface-card__header">
+                  <h3>Tree Outline</h3>
+                  <div id="treeMeta" class="surface-card__meta">No tree inspection yet</div>
+                </div>
+                <div id="treeSurface" class="surface-card__body empty-state">The active document tree will appear here.</div>
+              </section>
+            </div>
+          </section>
+        </section>
+      </main>
+    </div>
+
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>

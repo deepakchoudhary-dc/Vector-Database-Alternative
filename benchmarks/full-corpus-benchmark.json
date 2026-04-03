@@ -1,0 +1,225 @@
+{
+  "name": "full-corpus-benchmark",
+  "defaults": {
+    "topK": 4,
+    "branchWidth": 3,
+    "maxVisits": 18,
+    "reasoner": "heuristic"
+  },
+  "cases": [
+    {
+      "id": "survival-duration",
+      "category": "contract",
+      "query": "Which obligations survive termination and how long do they last?",
+      "expectations": {
+        "expectedTitleIncludes": ["Survival"],
+        "expectedBreadcrumbIncludes": ["Survival"],
+        "expectedAnswerIncludes": ["three years"],
+        "forbiddenAnswerIncludes": ["fifteen days", "thirty days"],
+        "minCitations": 1
+      }
+    },
+    {
+      "id": "liability-cap",
+      "category": "contract",
+      "query": "What caps liability under this agreement?",
+      "expectations": {
+        "expectedTitleIncludes": ["Liability Cap"],
+        "expectedBreadcrumbIncludes": ["Liability"],
+        "expectedAnswerIncludes": ["not exceed", "twelve months"],
+        "minCitations": 1
+      }
+    },
+    {
+      "id": "production-access-controls",
+      "category": "security",
+      "query": "What security controls are required for production access?",
+      "expectations": {
+        "expectedBreadcrumbIncludes": ["Access Control"],
+        "expectedAnswerIncludes": ["business need", "multi-factor authentication"],
+        "minCitations": 2
+      }
+    },
+    {
+      "id": "subprocessor-notice",
+      "category": "privacy",
+      "query": "How much notice is required before appointing a new subprocessor?",
+      "expectations": {
+        "expectedTitleIncludes": ["Notice"],
+        "expectedBreadcrumbIncludes": ["Subprocessors"],
+        "expectedAnswerIncludes": ["thirty days"],
+        "minCitations": 1
+      }
+    },
+    {
+      "id": "breach-notification-window",
+      "category": "privacy",
+      "query": "When must the processor notify the controller about a confirmed personal data breach?",
+      "expectations": {
+        "expectedTitleIncludes": ["Security Incidents"],
+        "expectedAnswerIncludes": ["forty-eight hours"],
+        "minCitations": 1
+      }
+    },
+    {
+      "id": "critical-vendor-evidence",
+      "category": "vendor-risk",
+      "query": "What evidence must critical and high-risk vendors provide?",
+      "expectations": {
+        "expectedTitleIncludes": ["Evidence Requirements"],
+        "expectedAnswerIncludes": ["SOC 2 Type II", "ISO 27001"],
+        "minCitations": 1
+      }
+    },
+    {
+      "id": "critical-remediation-plan",
+      "category": "vendor-risk",
+      "query": "How quickly do critical vendor findings need an approved remediation plan?",
+      "expectations": {
+        "expectedTitleIncludes": ["Remediation Timelines"],
+        "expectedAnswerIncludes": ["fifteen days"],
+        "minCitations": 1
+      }
+    },
+    {
+      "id": "dashboard-rto",
+      "category": "continuity",
+      "query": "What is the recovery time objective for the customer dashboard service?",
+      "expectations": {
+        "expectedTitleIncludes": ["Critical Recovery Objectives"],
+        "expectedAnswerIncludes": ["four hours"],
+        "minCitations": 1
+      }
+    },
+    {
+      "id": "transaction-db-rpo",
+      "category": "continuity",
+      "query": "What is the recovery point objective for the core transaction database?",
+      "expectations": {
+        "expectedTitleIncludes": ["Critical Recovery Objectives"],
+        "expectedAnswerIncludes": ["fifteen minutes"],
+        "minCitations": 1
+      }
+    },
+    {
+      "id": "support-record-retention",
+      "category": "privacy",
+      "query": "How long are customer support tickets retained?",
+      "expectations": {
+        "expectedTitleIncludes": ["Support Records"],
+        "expectedAnswerIncludes": ["three years"],
+        "minCitations": 1
+      }
+    },
+    {
+      "id": "deleted-account-backups",
+      "category": "privacy",
+      "query": "When do backups containing deleted account data expire?",
+      "expectations": {
+        "expectedTitleIncludes": ["Deleted Account Backups"],
+        "expectedAnswerIncludes": ["thirty-five days"],
+        "minCitations": 1
+      }
+    },
+    {
+      "id": "emergency-change-review",
+      "category": "change-management",
+      "query": "When must emergency changes receive retrospective review?",
+      "expectations": {
+        "expectedTitleIncludes": ["Emergency Changes"],
+        "expectedAnswerIncludes": ["two business days"],
+        "minCitations": 1
+      }
+    },
+    {
+      "id": "high-risk-change-approval",
+      "category": "change-management",
+      "query": "What approval is needed for high-risk changes?",
+      "expectations": {
+        "expectedTitleIncludes": ["High-Risk Changes"],
+        "expectedAnswerIncludes": ["Change Advisory Board approval", "weekly CAB review"],
+        "minCitations": 1
+      }
+    },
+    {
+      "id": "sev1-response-target",
+      "category": "support",
+      "query": "What are the response and update targets for Severity 1 incidents?",
+      "expectations": {
+        "expectedTitleIncludes": ["Response Targets"],
+        "expectedAnswerIncludes": ["fifteen minutes", "thirty minutes"],
+        "minCitations": 1
+      }
+    },
+    {
+      "id": "procurement-ai-review",
+      "category": "procurement",
+      "query": "Which teams must review contracts involving customer data or AI processing?",
+      "expectations": {
+        "expectedTitleIncludes": ["Security and Legal Review"],
+        "expectedAnswerIncludes": ["Security", "Legal"],
+        "minCitations": 1
+      }
+    },
+    {
+      "id": "procurement-threshold",
+      "category": "procurement",
+      "query": "What approvals are required for purchases above twenty-five thousand dollars?",
+      "expectations": {
+        "expectedTitleIncludes": ["Approval Thresholds"],
+        "expectedAnswerIncludes": ["Finance", "Vice President"],
+        "minCitations": 1
+      }
+    },
+    {
+      "id": "dormant-account-disablement",
+      "category": "identity",
+      "query": "After how many days of inactivity must dormant user accounts be disabled?",
+      "expectations": {
+        "expectedTitleIncludes": ["Dormant Accounts"],
+        "expectedAnswerIncludes": ["forty-five days"],
+        "minCitations": 1
+      }
+    },
+    {
+      "id": "quarterly-access-review",
+      "category": "identity",
+      "query": "How often do managers need to review active access for their teams?",
+      "expectations": {
+        "expectedTitleIncludes": ["Access Reviews"],
+        "expectedAnswerIncludes": ["every quarter"],
+        "minCitations": 1
+      }
+    },
+    {
+      "id": "dr-failover-criteria",
+      "category": "resilience",
+      "query": "When must teams initiate regional failover during a disaster?",
+      "expectations": {
+        "expectedTitleIncludes": ["Failover Criteria"],
+        "expectedAnswerIncludes": ["sixty minutes", "primary cloud region becomes unavailable"],
+        "minCitations": 1
+      }
+    },
+    {
+      "id": "dr-exercise-frequency",
+      "category": "resilience",
+      "query": "How often are disaster recovery simulation exercises required?",
+      "expectations": {
+        "expectedTitleIncludes": ["Exercising"],
+        "expectedAnswerIncludes": ["two full simulation exercises each calendar year"],
+        "minCitations": 1
+      }
+    },
+    {
+      "id": "acceptable-use-prohibitions",
+      "category": "acceptable-use",
+      "query": "Which activities are prohibited by the acceptable use policy?",
+      "expectations": {
+        "expectedTitleIncludes": ["Prohibited Activities"],
+        "expectedAnswerIncludes": ["share credentials", "distribute malware", "reverse engineer"],
+        "minCitations": 1
+      }
+    }
+  ]
+}

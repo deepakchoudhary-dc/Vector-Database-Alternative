@@ -1,0 +1,20 @@
+Customer Support SLA
+
+1. Severity Definitions
+
+Severity 1 incidents materially prevent customers from using a production service.
+Severity 2 incidents significantly impair a production service but have an available workaround.
+
+2. Response Targets
+
+Severity 1 incidents require an initial response within fifteen minutes and status updates every thirty minutes.
+Severity 2 incidents require an initial response within one hour and status updates every four hours.
+
+3. Restoration Targets
+
+Severity 1 incidents have a target service restoration time of four hours.
+Severity 2 incidents have a target service restoration time of one business day.
+
+4. Service Credits
+
+If monthly uptime falls below 99.5 percent, eligible customers may request service credits under the master subscription agreement.

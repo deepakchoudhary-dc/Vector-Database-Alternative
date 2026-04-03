@@ -1,0 +1,20 @@
+{
+  "name": "mythos-tree-rag",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Vectorless, reasoning-first retrieval over hierarchical document indexes.",
+  "scripts": {
+    "build-index": "node src/cli.js build-index",
+    "retrieve": "node src/cli.js retrieve",
+    "answer": "node src/cli.js answer",
+    "evaluate": "node src/cli.js evaluate",
+    "compare": "node src/cli.js compare",
+    "proof": "node src/cli.js proof",
+    "seed-docx": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/create-docx-from-markdown.ps1 docx-src/employee-access-standard.md examples/employee-access-standard.docx && powershell -NoProfile -ExecutionPolicy Bypass -File scripts/create-docx-from-markdown.ps1 docx-src/disaster-recovery-playbook.md examples/disaster-recovery-playbook.docx",
+    "seed-pdf": "node scripts/create-pdf-from-markdown.js pdf-src/incident-response-handbook.md examples/incident-response-handbook.pdf && node scripts/create-pdf-from-markdown.js pdf-src/records-disposition-schedule.md examples/records-disposition-schedule.pdf",
+    "serve": "node src/server.js",
+    "demo": "node src/cli.js demo",
+    "test": "node test/run.js"
+  }
+}

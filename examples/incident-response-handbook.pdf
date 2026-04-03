@@ -1,0 +1,140 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Count 1 /Kids [6 0 R] >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>
+endobj
+5 0 obj
+<< /Length 1871 >>
+stream
+BT
+/F2 22 Tf
+1 0 0 1 72 710 Tm
+(Incident Response Handbook) Tj
+ET
+BT
+/F2 16 Tf
+1 0 0 1 72 654 Tm
+(Severity 1 Classification) Tj
+ET
+BT
+/F1 11 Tf
+1 0 0 1 72 621 Tm
+(A Severity 1 incident is any event that causes a total outage of the customer) Tj
+ET
+BT
+/F1 11 Tf
+1 0 0 1 72 604 Tm
+(login, checkout, or core API path for more than five minutes, or any confirmed) Tj
+ET
+BT
+/F1 11 Tf
+1 0 0 1 72 587 Tm
+(compromise of production credentials.) Tj
+ET
+BT
+/F2 16 Tf
+1 0 0 1 72 555 Tm
+(Escalation and Notification) Tj
+ET
+BT
+/F1 11 Tf
+1 0 0 1 72 522 Tm
+(The incident commander must notify the executive incident channel within thirty) Tj
+ET
+BT
+/F1 11 Tf
+1 0 0 1 72 505 Tm
+(minutes after declaring a Severity 1 incident.) Tj
+ET
+BT
+/F1 11 Tf
+1 0 0 1 72 483 Tm
+(External customer communications for Severity 1 incidents must begin within sixty) Tj
+ET
+BT
+/F1 11 Tf
+1 0 0 1 72 466 Tm
+(minutes unless Legal approves a delay.) Tj
+ET
+BT
+/F2 16 Tf
+1 0 0 1 72 434 Tm
+(Containment) Tj
+ET
+BT
+/F1 11 Tf
+1 0 0 1 72 401 Tm
+(Teams must rotate exposed secrets immediately and isolate affected hosts from the) Tj
+ET
+BT
+/F1 11 Tf
+1 0 0 1 72 384 Tm
+(production network before restoring service.) Tj
+ET
+BT
+/F2 16 Tf
+1 0 0 1 72 352 Tm
+(Evidence Preservation) Tj
+ET
+BT
+/F1 11 Tf
+1 0 0 1 72 319 Tm
+(Relevant logs, memory captures, and forensic images for Severity 1 and Severity 2) Tj
+ET
+BT
+/F1 11 Tf
+1 0 0 1 72 302 Tm
+(incidents must be retained for two years.) Tj
+ET
+BT
+/F1 11 Tf
+1 0 0 1 72 280 Tm
+(If Legal issues a hold notice, the retention clock pauses until the hold is) Tj
+ET
+BT
+/F1 11 Tf
+1 0 0 1 72 263 Tm
+(released in writing.) Tj
+ET
+BT
+/F2 16 Tf
+1 0 0 1 72 231 Tm
+(Post-Incident Review) Tj
+ET
+BT
+/F1 11 Tf
+1 0 0 1 72 198 Tm
+(A written post-incident review is required within five business days after) Tj
+ET
+BT
+/F1 11 Tf
+1 0 0 1 72 181 Tm
+(service restoration for every Severity 1 incident.) Tj
+ET
+endstream
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 5 0 R >>
+endobj
+xref
+0 7
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000185 00000 n 
+0000000260 00000 n 
+0000002183 00000 n 
+trailer
+<< /Size 7 /Root 1 0 R >>
+startxref
+2319
+%%EOF
