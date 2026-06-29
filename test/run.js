@@ -1,9 +1,15 @@
 import assert from "node:assert/strict";
+import os from "node:os";
+import path from "node:path";
+import { promises as fs } from "node:fs";
 import { answerQuery } from "../src/lib/answerer.js";
 import { inspectTree } from "../src/lib/baseline.js";
+import { clearStoredDocuments, writeUploadedDocuments } from "../src/lib/corpus-store.js";
 import { compareStrategies, evaluateIndex } from "../src/lib/evaluator.js";
-import { collectDocuments } from "../src/lib/fs-documents.js";
+import { collectDocuments, collectDocumentsWithDiagnostics } from "../src/lib/fs-documents.js";
 import { buildIndex } from "../src/lib/indexer.js";
+import { resolveLlmRuntimeConfig } from "../src/lib/llm-reasoner.js";
+import { FixedWindowRateLimiter, normalizeAnswerRequest, normalizeBenchmarkRequest, normalizeRetrieveRequest } from "../src/lib/request-controls.js";
 import { retrieve } from "../src/lib/retriever.js";
 
 async function run() {
@@ -140,6 +146,33 @@ Aggregate liability will not exceed fees paid in the preceding twelve months.`
   {
     const index = buildIndex([
       {
+        path: "/tmp/continuity.md",
+        text: `# Business Continuity Plan
+
+## Critical Recovery Objectives
+
+The customer dashboard service has a recovery time objective of four hours.
+The billing platform has a recovery time objective of twelve hours.
+The core transaction database has a recovery point objective of fifteen minutes.
+The analytics warehouse has a recovery point objective of twenty-four hours.`
+      }
+    ]);
+
+    const payload = await answerQuery(index, "What is the recovery point objective for the core transaction database?", {
+      topK: 3,
+      branchWidth: 2,
+      maxVisits: 8,
+      reasoner: "heuristic"
+    });
+
+    assert.ok(payload.answer.includes("fifteen minutes"));
+    assert.ok(!payload.answer.includes("twenty-four hours"));
+    assert.ok(!payload.answer.includes("four hours"));
+  }
+
+  {
+    const index = buildIndex([
+      {
         path: "/tmp/msa.md",
         text: `# Master Services Agreement
 
@@ -242,6 +275,377 @@ Payment obligations accrued before termination survive termination for three yea
     const tree = inspectTree(index);
     assert.equal(tree.documents[0].title, "Master Services Agreement");
     assert.equal(tree.documents[0].children[0].title, "Survival");
+  }
+
+  {
+    const tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), "mythos-upload-sanitize-"));
+    try {
+      const payload = Buffer.from("hello world", "utf8").toString("base64");
+      const written = await writeUploadedDocuments(tempRoot, [
+        {
+          name: "safe.txt",
+          relativePath: "../safe.txt",
+          dataBase64: payload
+        }
+      ]);
+
+      assert.equal(written.length, 1);
+      assert.equal(written[0].relativePath, "safe.txt");
+    } finally {
+      await fs.rm(tempRoot, { recursive: true, force: true });
+    }
+  }
+
+  {
+    const tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), "mythos-upload-invalid-base64-"));
+    try {
+      await assert.rejects(
+        writeUploadedDocuments(tempRoot, [
+          {
+            name: "bad.txt",
+            relativePath: "bad.txt",
+            dataBase64: "not@@base64"
+          }
+        ]),
+        /valid base64/i
+      );
+    } finally {
+      await fs.rm(tempRoot, { recursive: true, force: true });
+    }
+  }
+
+  {
+    const tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), "mythos-upload-diagnostics-"));
+    try {
+      await writeUploadedDocuments(tempRoot, [
+        {
+          name: "valid.txt",
+          relativePath: "valid.txt",
+          dataBase64: Buffer.from("policy text", "utf8").toString("base64")
+        },
+        {
+          name: "broken.docx",
+          relativePath: "broken.docx",
+          dataBase64: Buffer.from("not-a-zip", "utf8").toString("base64")
+        }
+      ]);
+
+      const { documents, failures } = await collectDocumentsWithDiagnostics(tempRoot);
+      assert.ok(documents.some((document) => document.path === "valid.txt"));
+      assert.equal(failures.length, 1);
+      assert.equal(failures[0].path, "broken.docx");
+    } finally {
+      await fs.rm(tempRoot, { recursive: true, force: true });
+    }
+  }
+
+  {
+    const tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), "mythos-upload-file-size-"));
+    try {
+      const overLimitRawSize = 10 * 1024 * 1024 + 1;
+      const overLimitBase64Size = Math.ceil(overLimitRawSize / 3) * 4;
+      const oversizedPayload = "A".repeat(overLimitBase64Size);
+
+      await assert.rejects(
+        writeUploadedDocuments(tempRoot, [
+          {
+            name: "too-large.txt",
+            relativePath: "too-large.txt",
+            dataBase64: oversizedPayload
+          }
+        ]),
+        /maximum file size/i
+      );
+    } finally {
+      await fs.rm(tempRoot, { recursive: true, force: true });
+    }
+  }
+
+  {
+    const tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), "mythos-upload-file-count-"));
+    try {
+      const payload = Buffer.from("ok", "utf8").toString("base64");
+      const files = Array.from({ length: 65 }, (_, index) => ({
+        name: `file-${index}.txt`,
+        relativePath: `batch/file-${index}.txt`,
+        dataBase64: payload
+      }));
+
+      await assert.rejects(writeUploadedDocuments(tempRoot, files), /maximum 64 files/i);
+    } finally {
+      await fs.rm(tempRoot, { recursive: true, force: true });
+    }
+  }
+
+  {
+    const tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), "mythos-upload-clear-"));
+    await fs.writeFile(path.join(tempRoot, "old.txt"), "old corpus", "utf8");
+    await clearStoredDocuments(tempRoot);
+    const entries = await fs.readdir(tempRoot);
+    assert.deepEqual(entries, []);
+    await fs.rm(tempRoot, { recursive: true, force: true });
+  }
+
+  {
+    const payload = normalizeRetrieveRequest({
+      query: "What controls are required?",
+      topK: 5,
+      branchWidth: 3,
+      maxVisits: 24,
+      maxDepth: 7,
+      reasoner: "heuristic"
+    });
+    assert.equal(payload.query, "What controls are required?");
+    assert.equal(payload.topK, 5);
+    assert.equal(payload.branchWidth, 3);
+    assert.equal(payload.maxVisits, 24);
+    assert.equal(payload.maxDepth, 7);
+  }
+
+  {
+    await assert.rejects(
+      Promise.resolve().then(() => normalizeRetrieveRequest({ query: " ", topK: 4, branchWidth: 3, maxVisits: 16, maxDepth: 5 })),
+      /query is required/i
+    );
+
+    await assert.rejects(
+      Promise.resolve().then(() => normalizeRetrieveRequest({ query: "ok", topK: 999, branchWidth: 3, maxVisits: 16, maxDepth: 5 })),
+      /topK must be between/i
+    );
+
+    await assert.rejects(
+      Promise.resolve().then(() => normalizeBenchmarkRequest({ reasoner: "smart" })),
+      /reasoner must be/i
+    );
+  }
+
+  {
+    const answerPayload = normalizeAnswerRequest({
+      query: "What are the obligations?",
+      reasoner: "llm",
+      evidenceLimit: 2
+    });
+
+    assert.equal(answerPayload.reasoner, "llm");
+    assert.equal(answerPayload.evidenceLimit, 2);
+    assert.equal(answerPayload.topK, 4);
+  }
+
+  {
+    const limiter = new FixedWindowRateLimiter({ windowMs: 1000, maxRequests: 2 });
+    limiter.consume("user-a", 0);
+    limiter.consume("user-a", 100);
+
+    await assert.rejects(
+      Promise.resolve().then(() => limiter.consume("user-a", 200)),
+      /too many requests/i
+    );
+
+    limiter.consume("user-a", 1200);
+  }
+
+  {
+    const local = resolveLlmRuntimeConfig({
+      baseUrl: "http://localhost:11434/v1",
+      model: "qwen3:1.7b"
+    });
+
+    assert.equal(local.provider, "ollama");
+    assert.equal(local.requiresApiKey, false);
+    assert.equal(local.configured, true);
+    assert.equal(local.model, "qwen3:1.7b");
+  }
+
+  {
+    const remoteMissingKey = resolveLlmRuntimeConfig({
+      baseUrl: "https://api.openai.com/v1",
+      apiKey: ""
+    });
+
+    assert.equal(remoteMissingKey.provider, "openai-compatible");
+    assert.equal(remoteMissingKey.requiresApiKey, true);
+    assert.equal(remoteMissingKey.configured, false);
+
+    const remoteWithKey = resolveLlmRuntimeConfig({
+      baseUrl: "https://api.openai.com/v1",
+      apiKey: "token"
+    });
+
+    assert.equal(remoteWithKey.configured, true);
+    assert.equal(remoteWithKey.requiresApiKey, true);
+  }
+
+  // Edge case: empty document
+  {
+    const index = buildIndex([
+      {
+        path: "/tmp/empty.md",
+        text: ""
+      }
+    ]);
+
+    assert.equal(index.stats.documentCount, 1);
+    assert.ok(index.stats.nodeCount >= 1);
+  }
+
+  // Edge case: single-paragraph document
+  {
+    const index = buildIndex([
+      {
+        path: "/tmp/single.md",
+        text: "This is a single paragraph document without any headings or structure."
+      }
+    ]);
+
+    assert.equal(index.stats.documentCount, 1);
+    const payload = await retrieve(index, "What is this document about?", {
+      topK: 3,
+      branchWidth: 2,
+      maxVisits: 8,
+      reasoner: "heuristic"
+    });
+    assert.ok(payload.results.length >= 0);
+    assert.ok(payload.stats.retrievalConfidence != null);
+  }
+
+  // Edge case: multi-document cross-doc retrieval
+  {
+    const index = buildIndex([
+      {
+        path: "/tmp/doc-a.md",
+        text: `# Document A
+
+## Topic Alpha
+
+Alpha details about security requirements for cloud deployments.`
+      },
+      {
+        path: "/tmp/doc-b.md",
+        text: `# Document B
+
+## Topic Beta
+
+Beta details about compliance obligations and audit logging.`
+      }
+    ]);
+
+    const payload = await retrieve(index, "What are the security and compliance requirements?", {
+      topK: 4,
+      branchWidth: 3,
+      maxVisits: 16,
+      reasoner: "heuristic"
+    });
+
+    assert.ok(payload.results.length > 0);
+    const sources = new Set(payload.results.map((r) => r.sourcePath));
+    assert.ok(sources.size >= 1);
+  }
+
+  // Metadata enrichment: wordCount, readingTime, childCount
+  {
+    const index = buildIndex([
+      {
+        path: "/tmp/enrichment.md",
+        text: `# Enrichment Test
+
+## Section One
+
+This is the content of section one with several words for counting.
+
+## Section Two
+
+This is another section with more words for the word count test to validate.`
+      }
+    ]);
+
+    const root = index.documents[0];
+    assert.ok(root.wordCount > 0);
+    assert.ok(root.readingTimeSeconds > 0);
+    assert.ok(root.childCount >= 2);
+    assert.equal(root.depth, 0);
+    assert.ok(root.children[0].depth === 1);
+  }
+
+  // Retrieval confidence scoring
+  {
+    const index = buildIndex([
+      {
+        path: "/tmp/confidence.md",
+        text: `# Confidence Policy
+
+## Retention Period
+
+All customer data must be retained for exactly seven years after contract termination.`
+      }
+    ]);
+
+    const payload = await retrieve(index, "How long must customer data be retained?", {
+      topK: 3,
+      branchWidth: 2,
+      maxVisits: 8,
+      reasoner: "heuristic"
+    });
+
+    assert.ok(payload.stats.retrievalConfidence != null);
+    assert.ok(payload.stats.retrievalConfidence >= 0);
+    assert.ok(payload.stats.retrievalConfidence <= 1);
+    assert.equal(payload.stats.iterativeDeepening, false);
+  }
+
+  // Answer with multi-document evidence
+  {
+    const index = buildIndex([
+      {
+        path: "/tmp/part-a.md",
+        text: `# Part A
+
+## Payment Terms
+
+Payment is due within thirty days of invoice.`
+      },
+      {
+        path: "/tmp/part-b.md",
+        text: `# Part B
+
+## Late Payment
+
+A late payment penalty of two percent per month applies after the due date.`
+      }
+    ]);
+
+    const payload = await answerQuery(index, "What are the payment terms and late penalties?", {
+      topK: 4,
+      branchWidth: 3,
+      maxVisits: 12,
+      reasoner: "heuristic"
+    });
+
+    assert.ok(payload.answer.includes("thirty days") || payload.answer.includes("two percent"));
+    assert.ok(payload.citations.length >= 1);
+  }
+
+  // Adversarial: question with no answer in corpus
+  {
+    const index = buildIndex([
+      {
+        path: "/tmp/unrelated.md",
+        text: `# Cooking Recipes
+
+## Pasta Carbonara
+
+Boil spaghetti in salted water. Combine eggs and pecorino.`
+      }
+    ]);
+
+    const payload = await answerQuery(index, "What is the maximum liability cap?", {
+      topK: 3,
+      branchWidth: 2,
+      maxVisits: 8,
+      reasoner: "heuristic"
+    });
+
+    assert.ok(typeof payload.answer === "string");
+    assert.ok(payload.confidence < 0.5);
   }
 
   console.log("All tests passed.");

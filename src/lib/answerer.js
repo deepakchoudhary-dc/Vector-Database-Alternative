@@ -1,10 +1,15 @@
 import { analyzeQuery, isLowSignalTerm, scoreTextAgainstQuery } from "./query-analysis.js";
+import { OpenAICompatibleClient, resolveLlmRuntimeConfig } from "./llm-reasoner.js";
 import { retrieve } from "./retriever.js";
 import { normalizeWhitespace, preview, splitIntoSentences } from "./text-core.js";
 
 function lineLabel(result) {
+  if (result.pageStart && result.pageEnd) {
+    return result.pageStart === result.pageEnd ? `page ${result.pageStart}` : `pages ${result.pageStart}-${result.pageEnd}`;
+  }
+
   if (result.lineStart && result.lineEnd) {
-    return `${result.lineStart}-${result.lineEnd}`;
+    return `lines ${result.lineStart}-${result.lineEnd}`;
   }
 
   return "n/a";
@@ -12,6 +17,7 @@ function lineLabel(result) {
 
 function buildEvidenceCandidates(results, analysis) {
   const candidates = [];
+  const specificTerms = analysis.terms.filter((term) => !isLowSignalTerm(term));
 
   results.forEach((result, resultIndex) => {
     const sourceText = normalizeWhitespace(result.content || result.summary || result.contentPreview || "");
@@ -38,8 +44,15 @@ function buildEvidenceCandidates(results, analysis) {
       }
 
       const rankBonus = Math.max(0, 0.08 - resultIndex * 0.02);
-      const specificityBonus = Math.min(0.1, match.exactMatches.length * 0.015 + match.phraseMatches.length * 0.025);
-      const score = Math.min(1, match.score * 0.62 + result.score * 0.24 + rankBonus + specificityBonus);
+      const specificMatches = match.exactMatches.filter((term) => !isLowSignalTerm(term));
+      const specificCoverage = specificTerms.length === 0 ? 0 : new Set(specificMatches).size / specificTerms.length;
+      const phraseMatchesWithSignal = match.phraseMatches.filter((phrase) => phraseHasSignal(phrase));
+      const entityMatchBonus = specificMatches.length >= 3 ? 0.05 : 0;
+      const specificityBonus = Math.min(
+        0.24,
+        specificCoverage * 0.16 + phraseMatchesWithSignal.length * 0.035 + match.exactMatches.length * 0.008 + entityMatchBonus
+      );
+      const score = Math.min(1, match.score * 0.56 + result.score * 0.2 + rankBonus + specificityBonus);
 
       if (score < 0.08) {
         return;
@@ -53,6 +66,8 @@ function buildEvidenceCandidates(results, analysis) {
         sourcePath: result.sourcePath,
         lineStart: result.lineStart,
         lineEnd: result.lineEnd,
+        pageStart: result.pageStart,
+        pageEnd: result.pageEnd,
         text,
         score,
         answerSignal: match.answerSignal,
@@ -127,7 +142,8 @@ function assignCitations(evidence) {
 }
 
 function isMultiPartQuestion(analysis) {
-  return /\band\b/i.test(analysis.raw) || analysis.intents.length > 1;
+  const substantiveIntents = analysis.intents.filter((intent) => intent !== "definition");
+  return /\band\b/i.test(analysis.raw) || substantiveIntents.length > 1;
 }
 
 function takeDistinctEvidence(pool, limit) {
@@ -251,6 +267,20 @@ function chooseAnswerEvidence(evidence, analysis, retrievalResults) {
     return takeDistinctEvidence([...selected, ...fallbackPool], 3);
   }
 
+  if (analysis.answerType === "list") {
+    const selected = leadResultEvidence.length > 0 ? takeDistinctEvidence(leadResultEvidence, 4) : [];
+    return takeDistinctEvidence([...selected, ...fallbackPool], 4);
+  }
+
+  if (analysis.answerType === "definition") {
+    return takeDistinctEvidence(evidence, multiPart ? 3 : 2);
+  }
+
+  if (analysis.answerType === "explanation" || analysis.answerType === "comparison") {
+    const selected = leadResultEvidence.length > 0 ? takeDistinctEvidence(leadResultEvidence, 2) : [];
+    return takeDistinctEvidence([...selected, ...fallbackPool], multiPart ? 4 : 3);
+  }
+
   if (leadResultEvidence.length > 0) {
     const selected = takeDistinctEvidence(leadResultEvidence, 2);
     if (selected.length >= 2 || !multiPart) {
@@ -271,20 +301,103 @@ function composeAnswer(evidence, citationOrder) {
   return evidence.map((item) => `${item.text} [${citationOrder.get(item.resultId)}]`).join(" ");
 }
 
+function citedNumbers(answer) {
+  return [...answer.matchAll(/\[(\d+)\]/g)].map((match) => Number(match[1]));
+}
+
+async function synthesizeGroundedAnswer({ query, analysis, evidence, citationOrder, options }) {
+  const runtime = resolveLlmRuntimeConfig(options.llm);
+  const reasonerMode = options.reasoner ?? "auto";
+  const shouldUseLlm = reasonerMode === "llm" || (reasonerMode === "auto" && runtime.configured);
+  const fallbackAnswer = composeAnswer(evidence, citationOrder);
+  const fallbackConfidence =
+    evidence.length === 0 ? 0 : evidence.reduce((sum, item) => sum + item.score, 0) / evidence.length;
+
+  if (!shouldUseLlm || evidence.length === 0) {
+    return {
+      answer: fallbackAnswer,
+      confidence: fallbackConfidence,
+      mode: "extractive",
+      warnings: []
+    };
+  }
+
+  try {
+    const client = new OpenAICompatibleClient(options.llm);
+    const parsed = await client.json({
+      system:
+        "Answer only from the supplied evidence. Every factual sentence must include one or more citations in square brackets using the supplied citation numbers. If the evidence is insufficient, say so explicitly. Do not use outside knowledge. Return only valid JSON.",
+      user: JSON.stringify(
+        {
+          query,
+          answerType: analysis.answerType,
+          evidence: evidence.map((item) => ({
+            citation: citationOrder.get(item.resultId),
+            source: item.sourcePath,
+            section: item.breadcrumb.join(" > "),
+            location: lineLabel(item),
+            text: item.text
+          })),
+          responseShape: {
+            answer: "direct, concise answer with inline citations such as [1]",
+            confidence: 0.85,
+            sufficientEvidence: true
+          }
+        },
+        null,
+        2
+      ),
+      maxTokens: 1200
+    });
+    const answer = typeof parsed.answer === "string" ? normalizeWhitespace(parsed.answer) : "";
+    const validCitationNumbers = new Set([...citationOrder.values()]);
+    const usedCitations = citedNumbers(answer);
+    const citationsAreValid =
+      usedCitations.length > 0 && usedCitations.every((number) => validCitationNumbers.has(number));
+
+    if (!answer || !citationsAreValid) {
+      throw new Error("The generated answer did not contain valid evidence citations.");
+    }
+
+    const modelConfidence = Math.max(0, Math.min(1, Number(parsed.confidence ?? fallbackConfidence)));
+    return {
+      answer,
+      confidence: modelConfidence * 0.55 + fallbackConfidence * 0.45,
+      mode: "llm-grounded",
+      warnings: []
+    };
+  } catch (error) {
+    return {
+      answer: fallbackAnswer,
+      confidence: fallbackConfidence,
+      mode: "extractive-fallback",
+      warnings: [error instanceof Error ? error.message : String(error)]
+    };
+  }
+}
+
 export async function answerQuery(index, query, options = {}) {
   const retrieval = await retrieve(index, query, options);
   const analysis = analyzeQuery(query);
   const candidates = buildEvidenceCandidates(retrieval.results, analysis);
   const answerEvidence = chooseAnswerEvidence(candidates, analysis, retrieval.results).slice(0, Number(options.evidenceLimit ?? 4));
   const { citationOrder, citations } = assignCitations(answerEvidence);
-  const answer = composeAnswer(answerEvidence, citationOrder);
-  const confidence =
-    answerEvidence.length === 0 ? 0 : answerEvidence.reduce((sum, item) => sum + item.score, 0) / answerEvidence.length;
+  const synthesis = await synthesizeGroundedAnswer({
+    query,
+    analysis,
+    evidence: answerEvidence,
+    citationOrder,
+    options
+  });
 
   return {
     query,
-    answer,
-    confidence: Number(confidence.toFixed(3)),
+    answer: synthesis.answer,
+    confidence: Number(synthesis.confidence.toFixed(3)),
+    generation: {
+      mode: synthesis.mode,
+      warnings: synthesis.warnings
+    },
     analysis: retrieval.analysis,
     citations,
     evidence: answerEvidence.map((item) => ({

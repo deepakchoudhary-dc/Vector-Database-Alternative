@@ -1,4 +1,4 @@
-import { OpenAICompatibleReasoner } from "./llm-reasoner.js";
+import { OpenAICompatibleReasoner, resolveLlmRuntimeConfig } from "./llm-reasoner.js";
 import { analyzeQuery, describeNodeMatch, scoreNodeAgainstAnalysis } from "./query-analysis.js";
 import { preview } from "./text-core.js";
 
@@ -71,16 +71,88 @@ class HeuristicReasoner {
   }
 }
 
-function createReasoner(mode, options = {}) {
-  if (mode === "llm") {
-    return new OpenAICompatibleReasoner(options.llm);
+class ResilientReasoner {
+  constructor(mode, options = {}) {
+    this.heuristic = new HeuristicReasoner();
+    this.requestedMode = mode;
+    this.stats = {
+      llmCalls: 0,
+      llmFallbacks: 0,
+      warnings: []
+    };
+
+    const runtime = resolveLlmRuntimeConfig(options.llm);
+    const shouldUseLlm = mode === "llm" || (mode === "auto" && runtime.configured);
+    if (shouldUseLlm) {
+      this.llm = new OpenAICompatibleReasoner(options.llm);
+      this.mode = "llm";
+    } else {
+      this.llm = null;
+      this.mode = "heuristic";
+    }
   }
 
-  return new HeuristicReasoner();
+  async rankChildren(context) {
+    const heuristicDecision = await this.heuristic.rankChildren(context);
+    if (!this.llm) {
+      return heuristicDecision;
+    }
+
+    this.stats.llmCalls += 1;
+    try {
+      const llmDecision = await this.llm.rankChildren(context);
+      const candidateMap = new Map(context.candidates.map((candidate) => [candidate.id, candidate]));
+      const heuristicMap = new Map(heuristicDecision.selected.map((entry) => [entry.id, entry]));
+      const selected = llmDecision.selected
+        .map((entry) => {
+          const candidate = candidateMap.get(entry.id);
+          if (!candidate) {
+            return null;
+          }
+
+          const heuristic = heuristicMap.get(entry.id);
+          return {
+            id: entry.id,
+            title: candidate.title,
+            score: Math.min(1, entry.score * 0.78 + (heuristic?.score ?? 0) * 0.22),
+            reason: entry.reason,
+            matches: heuristic?.matches ?? []
+          };
+        })
+        .filter(Boolean);
+
+      if (selected.length === 0) {
+        throw new Error("The LLM did not select any valid candidate ids.");
+      }
+
+      return {
+        ...llmDecision,
+        selected
+      };
+    } catch (error) {
+      this.stats.llmFallbacks += 1;
+      this.stats.warnings.push(error instanceof Error ? error.message : String(error));
+      return {
+        ...heuristicDecision,
+        strategy: "heuristic-fallback",
+        rationale: `LLM reasoning was unavailable, so deterministic tree scoring was used. ${heuristicDecision.rationale}`
+      };
+    }
+  }
 }
 
 function combineScores(parentScore, childScore) {
   return Math.min(1, parentScore * 0.35 + childScore * 0.65);
+}
+
+function overlapsExisting(candidate, existing) {
+  if (candidate.sourcePath !== existing.sourcePath) {
+    return false;
+  }
+  if (candidate.lineStart != null && existing.lineStart != null && candidate.lineEnd != null && existing.lineEnd != null) {
+    return candidate.lineStart <= existing.lineEnd && candidate.lineEnd >= existing.lineStart;
+  }
+  return candidate.title === existing.title && candidate.id !== existing.id;
 }
 
 function buildResult(node, state, analysis) {
@@ -95,6 +167,8 @@ function buildResult(node, state, analysis) {
     sourcePath: node.sourcePath,
     lineStart: node.lineStart,
     lineEnd: node.lineEnd,
+    pageStart: node.pageStart,
+    pageEnd: node.pageEnd,
     summary: node.summary,
     content: node.content,
     contentPreview: preview(node.content || node.summary, 320),
@@ -107,24 +181,48 @@ function buildResult(node, state, analysis) {
 export async function retrieve(index, query, options = {}) {
   const analysis = analyzeQuery(query);
   const lookup = createLookup(index);
-  const reasoner = createReasoner(options.reasoner ?? "heuristic", options);
+  const reasoner = new ResilientReasoner(options.reasoner ?? "auto", options);
   const branchWidth = Number(options.branchWidth ?? 3);
   const maxVisits = Number(options.maxVisits ?? 18);
   const maxDepth = Number(options.maxDepth ?? 8);
   const topK = Number(options.topK ?? 5);
+  const documentLimit = Math.max(1, Number(options.documentLimit ?? Math.max(topK, branchWidth * 2)));
   const minExpandScore = Number(options.minExpandScore ?? 0.08);
   const trace = [];
   const visited = new Set();
   const results = [];
 
-  let frontier = (index.documents ?? [])
-    .map((document) => ({
-      id: document.id,
-      depth: 0,
-      path: [document.id],
-      score: scoreExpansionCandidate(document, analysis).score
-    }))
-    .sort((left, right) => right.score - left.score);
+  const documents = index.documents ?? [];
+  const corpusRoot = {
+    id: "corpus",
+    title: "Indexed corpus",
+    summary: `${documents.length} document(s) available for vectorless tree search.`,
+    breadcrumb: ["Indexed corpus"]
+  };
+  const documentDecision = await reasoner.rankChildren({
+    query,
+    analysis,
+    parent: corpusRoot,
+    candidates: documents,
+    limit: Math.min(documentLimit, documents.length)
+  });
+  trace.push({
+    step: 1,
+    type: "document-selection",
+    strategy: documentDecision.strategy,
+    parentId: corpusRoot.id,
+    parentTitle: corpusRoot.title,
+    parentBreadcrumb: corpusRoot.breadcrumb,
+    rationale: documentDecision.rationale,
+    selected: documentDecision.selected
+  });
+
+  let frontier = documentDecision.selected.map((document) => ({
+    id: document.id,
+    depth: 0,
+    path: [document.id],
+    score: document.score
+  }));
 
   while (frontier.length > 0 && visited.size < maxVisits) {
     frontier.sort((left, right) => right.score - left.score);
@@ -164,9 +262,15 @@ export async function retrieve(index, query, options = {}) {
       limit: branchWidth
     });
 
-    const expansions = decision.selected.filter((candidate) => candidate.score >= minExpandScore);
+    let expansions = decision.selected.filter((candidate) => candidate.score >= minExpandScore);
+    if (expansions.length === 0 && decision.selected.length > 0) {
+      // Fallback: take the top candidate for low-signal or generic queries
+      expansions = [decision.selected[0]];
+    }
+
     trace.push({
       step: trace.length + 1,
+      type: "branch-expansion",
       strategy: decision.strategy,
       parentId: node.id,
       parentTitle: node.title,
@@ -195,8 +299,109 @@ export async function retrieve(index, query, options = {}) {
       continue;
     }
 
+    const overlapping = deduped.find((existing) => overlapsExisting(result, existing));
+    if (overlapping) {
+      if (result.score > overlapping.score) {
+        overlapping.matches = [...new Set([...overlapping.matches, ...result.matches])];
+      }
+      continue;
+    }
+
     seen.add(key);
     deduped.push(result);
+  }
+
+  let topResults = deduped.slice(0, topK);
+  if (topResults.length === 0 && documents.length > 0) {
+    for (const doc of documents.slice(0, topK)) {
+      topResults.push(buildResult(doc, { score: 0.05, path: [doc.id] }, analysis));
+    }
+  }
+
+  const averageScore = topResults.length > 0
+    ? topResults.reduce((sum, r) => sum + r.score, 0) / topResults.length
+    : 0;
+  const retrievalConfidence = Math.min(1, averageScore * 0.7 + Math.min(topResults.length / topK, 1) * 0.3);
+
+  if (topResults.length > 0 && averageScore < 0.15 && visited.size < Math.min(maxVisits * 1.5, lookup.size * 0.5)) {
+    const widenedBranchWidth = Math.min(branchWidth + 2, 6);
+    const additionalBudget = Math.min(maxVisits - visited.size + 6, 12);
+    let widenFrontier = [];
+
+    for (const document of documents) {
+      if (visited.has(document.id)) {
+        continue;
+      }
+      const docScore = scoreNodeAgainstAnalysis(document, analysis);
+      if (docScore.score >= 0.05) {
+        widenFrontier.push({ id: document.id, depth: 0, score: docScore.score, path: [document.id] });
+      }
+    }
+
+    let widenVisits = 0;
+    widenFrontier.sort((a, b) => b.score - a.score);
+    while (widenFrontier.length > 0 && widenVisits < additionalBudget) {
+      widenFrontier.sort((a, b) => b.score - a.score);
+      const state = widenFrontier.shift();
+      if (!state || visited.has(state.id)) continue;
+      visited.add(state.id);
+      widenVisits += 1;
+      const node = lookup.get(state.id);
+      if (!node) continue;
+      const nodeScore = scoreNodeAgainstAnalysis(node, analysis);
+      if (node.kind === "paragraph" || node.children.length === 0 || nodeScore.score >= 0.1) {
+        results.push(buildResult(node, state, analysis));
+      }
+      if (node.children.length > 0 && state.depth < maxDepth) {
+        const decision = await reasoner.rankChildren({ query, analysis, parent: node, candidates: node.children, limit: widenedBranchWidth });
+        for (const candidate of decision.selected.filter((c) => c.score >= 0.05)) {
+          widenFrontier.push({ id: candidate.id, depth: state.depth + 1, score: combineScores(state.score, candidate.score), path: [...state.path, candidate.id] });
+        }
+      }
+    }
+
+    results.sort((a, b) => b.score - a.score);
+    const rededuced = [];
+    const reseen = new Set();
+    for (const result of results) {
+      const key = `${result.sourcePath}:${result.title}:${result.lineStart ?? "?"}`;
+      if (reseen.has(key)) continue;
+      const overlapping = rededuced.find((existing) => overlapsExisting(result, existing));
+      if (overlapping) continue;
+      reseen.add(key);
+      rededuced.push(result);
+    }
+
+    trace.push({
+      step: trace.length + 1,
+      type: "iterative-deepening",
+      strategy: "auto-widen",
+      parentId: "corpus",
+      parentTitle: "Iterative deepening pass",
+      parentBreadcrumb: [],
+      rationale: `Initial results averaged ${averageScore.toFixed(3)} confidence; widened search by ${widenVisits} additional visits.`,
+      selected: []
+    });
+
+    return {
+      query,
+      analysis: { terms: analysis.terms, phrases: analysis.phrases, intents: analysis.intents, answerType: analysis.answerType },
+      stats: {
+        totalNodes: lookup.size,
+        visitedNodes: visited.size,
+        returnedNodes: Math.min(topK, rededuced.length),
+        prunedNodes: Math.max(0, lookup.size - visited.size),
+        traversalRatio: lookup.size === 0 ? 0 : Number((visited.size / lookup.size).toFixed(4)),
+        reasonerMode: reasoner.mode,
+        llmCalls: reasoner.stats.llmCalls,
+        llmFallbacks: reasoner.stats.llmFallbacks,
+        retrievalConfidence: Number(retrievalConfidence.toFixed(3)),
+        iterativeDeepening: true,
+        warnings: [...new Set(reasoner.stats.warnings)]
+      },
+      results: rededuced.slice(0, topK),
+      trace
+    };
   }
 
   return {
@@ -208,10 +413,19 @@ export async function retrieve(index, query, options = {}) {
       answerType: analysis.answerType
     },
     stats: {
+      totalNodes: lookup.size,
       visitedNodes: visited.size,
-      returnedNodes: Math.min(topK, deduped.length)
+      returnedNodes: Math.min(topK, topResults.length),
+      prunedNodes: Math.max(0, lookup.size - visited.size),
+      traversalRatio: lookup.size === 0 ? 0 : Number((visited.size / lookup.size).toFixed(4)),
+      reasonerMode: reasoner.mode,
+      llmCalls: reasoner.stats.llmCalls,
+      llmFallbacks: reasoner.stats.llmFallbacks,
+      retrievalConfidence: Number(retrievalConfidence.toFixed(3)),
+      iterativeDeepening: false,
+      warnings: [...new Set(reasoner.stats.warnings)]
     },
-    results: deduped.slice(0, topK),
+    results: topResults,
     trace
   };
 }

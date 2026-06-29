@@ -34,8 +34,29 @@ The indexer:
 - preserves section hierarchy
 - converts section bodies into natural paragraph leaves when useful
 - computes summaries, keywords, breadcrumbs, and trace metadata
+- enriches each node with word count, reading time, and depth metrics
 
 This is not fixed-window chunking. Leaf nodes are discourse units derived from document structure.
+
+### Pipeline
+
+```
+┌──────────┐    ┌──────────┐    ┌───────────────┐    ┌───────────────┐    ┌──────────┐
+│ Documents│───▶│ Indexer  │───▶│ Tree Index    │───▶│ Query Analyzer│───▶│ Reasoned │
+│ (16 fmts)│    │          │    │ (JSON)        │    │ (intent,type) │    │ Tree     │
+│          │    │ heading  │    │               │    │               │    │ Search   │
+│ PDF,DOCX │    │ detect,  │    │ doc→section   │    │ concept       │    │          │
+│ MD,HTML  │    │ paragraph│    │ →paragraph    │    │ expansion     │    │ heuristic│
+│ CSV,JSON │    │ split    │    │ →leaf         │    │               │    │ or LLM   │
+└──────────┘    └──────────┘    └───────────────┘    └───────────────┘    └──────────┘
+                                                                              │
+                                                                              ▼
+                                                                     ┌───────────────┐
+                                                                     │ Evidence       │
+                                                                     │ Selection      │
+                                                                     │ + Cited Answer │
+                                                                     └───────────────┘
+```
 
 ### 2. Reasoned Tree Search
 
@@ -45,13 +66,14 @@ The retriever:
 - analyzes the query for intent, concepts, and answer shape
 - ranks child nodes for relevance to the query
 - expands only the most promising branches
+- applies iterative deepening when initial results have low confidence
 - keeps a trace of every expansion decision
-- returns the most relevant leaf or section nodes
+- returns the most relevant leaf or section nodes with a confidence score
 
 Two reasoning modes are included:
 
 - `heuristic`: deterministic lexical-structural scoring with explanations
-- `llm`: OpenAI-compatible branch ranking through `fetch`
+- `llm`: OpenAI-compatible branch ranking through `fetch` (with retry and backoff)
 
 If no LLM credentials are configured, the system still works in heuristic mode.
 
@@ -62,26 +84,49 @@ The answerer:
 - takes the highest-confidence retrieved nodes
 - extracts the most relevant evidence sentences
 - prefers answer-shaped evidence such as durations, obligations, exceptions, and limits
+- supports multi-document evidence synthesis
 - returns a cited answer with supporting snippets and section breadcrumbs
 
 This keeps retrieval and answer generation auditable instead of opaque.
 
 ## Supported Inputs
 
-Current zero-dependency ingestion supports:
+Current ingestion supports:
 
 - `.md`
 - `.txt`
 - `.text`
+- `.log`
+- `.csv`
+- `.json`
+- `.yaml`
+- `.yml`
+- `.xml`
 - `.html`
 - `.htm`
 - `.rtf`
 - `.docx`
+- `.pptx`
+- `.xlsx`
 - `.pdf`
 
-DOCX and PDF ingestion are implemented with zero external runtime dependencies. PDF support is intentionally focused on text-based professional PDFs and layout-light exports rather than scanned images.
+DOCX, PPTX, and XLSX ingestion read Office Open XML packages directly. PDF ingestion uses `pdfjs-dist` and is focused on text-based professional PDFs and layout-light exports rather than scanned image PDFs. Scanned PDFs need OCR before indexing.
 
 ## Quick Start
+
+### Install
+
+```bash
+npm install
+```
+
+### Launch the web interface
+
+```bash
+npm start
+```
+
+Then open `http://localhost:3030`.
 
 ### Build an index
 
@@ -125,13 +170,25 @@ npm run proof
 npm run demo -- --query "What security controls are required for production access?"
 ```
 
-### Launch the local control room
+### Run tests
 
 ```bash
-npm run serve
+npm test
 ```
 
-Then open `http://localhost:3030`.
+## Conference Demo Script
+
+For a live demo, follow these steps in order:
+
+1. **Start the server**: `npm start`
+2. **Open browser**: Navigate to `http://localhost:3030`
+3. **Load demo corpus**: Click "Load conference corpus" in the sidebar
+4. **Ask a question**: Type "Which obligations survive termination and how long do they last?" and click "Reason and answer"
+5. **Show the evidence**: Scroll down to see the retrieved sections and the reasoning trace
+6. **Compare strategies**: Switch to the "Proof" tab and click "Compare strategies" to show Mythos vs flat baselines
+7. **Inspect the tree**: Switch to the "Index tree" tab and click "Refresh index tree" to visualize the document structure
+8. **Toggle dark mode**: Click the theme toggle (☀/☾) in the top bar
+9. **Upload a custom document**: Drag a PDF or DOCX into the sidebar dropzone, then query it
 
 ## LLM Mode
 
@@ -143,13 +200,45 @@ set LLM_BASE_URL=https://api.openai.com/v1
 set LLM_MODEL=gpt-4.1-mini
 ```
 
+For local Ollama reasoning (no API key required), use:
+
+```bash
+ollama list
+set LLM_BASE_URL=http://localhost:11434/v1
+set LLM_MODEL=qwen3:1.7b
+```
+
+Use `ollama list` any time to check which local models are installed.
+
 Then run retrieval with:
 
 ```bash
 npm run retrieve -- --index ./var/index.json --query "What caps liability?" --reasoner llm
 ```
 
-The client is OpenAI-compatible by design, so it also works with compatible providers and gateways.
+The client is OpenAI-compatible by design, so it also works with compatible providers and gateways. The LLM client includes automatic retry with exponential backoff for transient failures (rate limits, server errors).
+
+## Troubleshooting
+
+### Windows drive root permission error (EPERM)
+
+If you see `EPERM: operation not permitted, lstat 'E:\'`, try:
+
+1. Run the terminal as Administrator
+2. Or copy the project to `C:\projects\mythos` and run from there
+3. The server itself includes a workaround for this — if it happens during document collection, a clear error message tells you to use a project folder instead of the drive root
+
+### LLM not connecting
+
+1. Check `set LLM_BASE_URL` is set correctly
+2. For Ollama, ensure `ollama serve` is running
+3. For remote APIs, verify `LLM_API_KEY` is valid
+4. The system gracefully falls back to heuristic mode when LLM is unavailable
+
+### Server won't start
+
+1. Ensure port 3030 is free: `netstat -an | findstr :3030`
+2. Or use a custom port: `node src/server.js --port 8080`
 
 ## Output Shape
 
@@ -159,6 +248,8 @@ Retrieval returns:
 - section breadcrumbs
 - previews of supporting text
 - a full reasoning trace of branch decisions
+- retrieval confidence score
+- iterative deepening indicator
 
 This makes the system explainable by construction.
 
@@ -252,13 +343,36 @@ The local web app is a zero-dependency Node server. It exposes:
 - `POST /api/evaluate`
 - `POST /api/compare`
 - `POST /api/tree`
+- `GET /api/health`
 - `GET /api/status`
+
+### Runtime Guardrails
+
+The server includes defensive limits for safer deployment defaults:
+
+- JSON request payload limit: 30 MB
+- Upload batch limit: 64 files
+- Per-file upload limit: 10 MB
+- Total upload batch size limit: 30 MB
+- Upload paths are sanitized and restricted to the upload root
+- Runtime index and benchmark paths are restricted to the workspace/`var` boundaries
+- DOCX and PDF decompression use capped output lengths to reduce decompression-bomb risk
+- CORS headers for local development
+- CSP headers in production mode
+- Structured JSON request logging with timing
+- Graceful shutdown on SIGINT/SIGTERM
 
 The UI is designed as a single control room for:
 
 - building indexes
 - running retrieval
+- switching between `heuristic` and `llm` reasoners
+- keeping Query and Validation as separate views for simpler flow
 - generating cited answers
 - running benchmark evaluations
 - comparing Mythos to flat chunk and flat node baselines
 - inspecting the document tree directly
+- dark mode with system preference detection
+
+For internal or conference demos, set `MYTHOS_API_KEY` before starting the server to require bearer-token authentication for API routes other than `/api/health`.
+

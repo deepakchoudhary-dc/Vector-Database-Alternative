@@ -5,6 +5,7 @@
   "type": "module",
   "description": "Vectorless, reasoning-first retrieval over hierarchical document indexes.",
   "scripts": {
+    "start": "node src/server.js",
     "build-index": "node src/cli.js build-index",
     "retrieve": "node src/cli.js retrieve",
     "answer": "node src/cli.js answer",
@@ -16,5 +17,8 @@
     "serve": "node src/server.js",
     "demo": "node src/cli.js demo",
     "test": "node test/run.js"
+  },
+  "dependencies": {
+    "pdfjs-dist": "^4.8.69"
   }
 }

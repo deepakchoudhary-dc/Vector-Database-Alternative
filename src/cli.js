@@ -5,7 +5,7 @@ import path from "node:path";
 import { collectDocuments, readJson, writeJson } from "./lib/fs-documents.js";
 import { answerQuery } from "./lib/answerer.js";
 import { compareStrategies, evaluateFromPaths } from "./lib/evaluator.js";
-import { buildIndex } from "./lib/indexer.js";
+import { buildReasoningIndex } from "./lib/index-enricher.js";
 import { renderComparisonMarkdown, renderEvaluationMarkdown } from "./lib/reporting.js";
 import { retrieve } from "./lib/retriever.js";
 
@@ -166,10 +166,12 @@ async function runBuildIndex(args) {
   const documents = await collectDocuments(args.input);
 
   if (documents.length === 0) {
-    throw new Error("No supported documents found. Supported extensions: .md, .txt, .text, .html, .htm, .rtf, .docx, .pdf");
+    throw new Error("No supported documents found. See README.md for the supported document formats.");
   }
 
-  const index = buildIndex(documents);
+  const index = await buildReasoningIndex(documents, {
+    mode: args["index-mode"] ?? args.indexMode ?? "auto"
+  });
   await writeJson(args.output, index);
 
   console.log(`Indexed ${index.stats.documentCount} document(s) into ${args.output}`);
@@ -186,9 +188,10 @@ async function runRetrieve(args) {
   const payload = await retrieve(index, args.query, {
     topK: args["top-k"] ?? args.topK,
     branchWidth: args["branch-width"] ?? args.branchWidth,
+    documentLimit: args["document-limit"] ?? args.documentLimit,
     maxVisits: args["max-visits"] ?? args.maxVisits,
     maxDepth: args["max-depth"] ?? args.maxDepth,
-    reasoner: args.reasoner ?? "heuristic"
+    reasoner: args.reasoner ?? "auto"
   });
 
   if (args.json) {
@@ -208,9 +211,10 @@ async function runAnswer(args) {
   const payload = await answerQuery(index, args.query, {
     topK: args["top-k"] ?? args.topK,
     branchWidth: args["branch-width"] ?? args.branchWidth,
+    documentLimit: args["document-limit"] ?? args.documentLimit,
     maxVisits: args["max-visits"] ?? args.maxVisits,
     maxDepth: args["max-depth"] ?? args.maxDepth,
-    reasoner: args.reasoner ?? "heuristic",
+    reasoner: args.reasoner ?? "auto",
     evidenceLimit: args["evidence-limit"] ?? args.evidenceLimit
   });
 
@@ -296,7 +300,9 @@ async function runProof(args) {
   const indexPath = args.index ?? "./var/proof-index.json";
   const reportDir = args["report-dir"] ?? args.reportDir ?? "./reports";
   const documents = await collectDocuments(inputPath);
-  const index = buildIndex(documents);
+  const index = await buildReasoningIndex(documents, {
+    mode: args["index-mode"] ?? args.indexMode ?? "extractive"
+  });
   await writeJson(indexPath, index);
 
   const evaluation = await evaluateFromPaths(
@@ -335,14 +341,16 @@ async function runProof(args) {
 
 async function runDemo(args) {
   const documents = await collectDocuments("./examples");
-  const index = buildIndex(documents);
+  const index = await buildReasoningIndex(documents, {
+    mode: args["index-mode"] ?? args.indexMode ?? "auto"
+  });
   const query = args.query ?? "Which obligations survive termination and how long do they last?";
   if (args.answer) {
     const payload = await answerQuery(index, query, {
       topK: 4,
       branchWidth: 3,
       maxVisits: 16,
-      reasoner: args.reasoner ?? "heuristic"
+      reasoner: args.reasoner ?? "auto"
     });
     printAnswer(payload);
     return;
@@ -352,7 +360,7 @@ async function runDemo(args) {
     topK: 3,
     branchWidth: 3,
     maxVisits: 16,
-    reasoner: args.reasoner ?? "heuristic"
+    reasoner: args.reasoner ?? "auto"
   });
 
   printResults(payload);

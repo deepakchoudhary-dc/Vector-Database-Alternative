@@ -83,6 +83,7 @@ async function evaluateStrategy(index, benchmark, options = {}, strategyDefiniti
   const cases = benchmark.cases ?? [];
   const topK = Number(options.topK ?? benchmark.defaults?.topK ?? 5);
   const branchWidth = Number(options.branchWidth ?? benchmark.defaults?.branchWidth ?? 3);
+  const documentLimit = Number(options.documentLimit ?? benchmark.defaults?.documentLimit ?? 6);
   const maxVisits = Number(options.maxVisits ?? benchmark.defaults?.maxVisits ?? 18);
   const reasoner = options.reasoner ?? benchmark.defaults?.reasoner ?? "heuristic";
   const perCase = [];
@@ -91,6 +92,7 @@ async function evaluateStrategy(index, benchmark, options = {}, strategyDefiniti
     const retrieval = await strategyDefinition.retrieve(index, benchmarkCase.query, {
       topK,
       branchWidth,
+      documentLimit,
       maxVisits,
       reasoner,
       chunkSize: options.chunkSize,
@@ -249,6 +251,7 @@ export async function evaluateIndex(index, benchmark, options = {}) {
       retrieve(currentIndex, query, {
         topK: strategyOptions.topK,
         branchWidth: strategyOptions.branchWidth,
+        documentLimit: strategyOptions.documentLimit,
         maxVisits: strategyOptions.maxVisits,
         reasoner: strategyOptions.reasoner
       }),
@@ -256,6 +259,7 @@ export async function evaluateIndex(index, benchmark, options = {}) {
       answerQuery(currentIndex, query, {
         topK: strategyOptions.topK,
         branchWidth: strategyOptions.branchWidth,
+        documentLimit: strategyOptions.documentLimit,
         maxVisits: strategyOptions.maxVisits,
         reasoner: strategyOptions.reasoner
       })

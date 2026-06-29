@@ -2,10 +2,64 @@ import { normalizeWhitespace, uniqueTokens } from "./text-core.js";
 
 const INTENT_DEFINITIONS = [
   {
+    name: "comparison",
+    answerType: "comparison",
+    patterns: [/\bcompare\b/i, /\bdifference between\b/i, /\bversus\b/i, /\bvs\.?\b/i],
+    cueTerms: ["difference", "compared", "versus", "whereas", "unlike"]
+  },
+  {
     name: "temporal",
     answerType: "time",
-    patterns: [/how long/i, /\bwhen\b/i, /\bwithin\b/i, /\bduration\b/i, /\bdeadline\b/i, /\bperiod\b/i],
-    cueTerms: ["day", "days", "month", "months", "year", "years", "within", "before", "after", "term", "period", "duration"]
+    patterns: [
+      /how long/i,
+      /how often/i,
+      /\bwhen\b/i,
+      /\bwithin\b/i,
+      /\bduration\b/i,
+      /\bdeadline\b/i,
+      /\bretained\b/i,
+      /\bexpires?\b/i,
+      /\brecovery (?:time|point) objective\b/i,
+      /\b(?:response|restoration) target\b/i
+    ],
+    cueTerms: [
+      "minute",
+      "minutes",
+      "hour",
+      "hours",
+      "day",
+      "days",
+      "week",
+      "weeks",
+      "month",
+      "months",
+      "year",
+      "years",
+      "within",
+      "before",
+      "after",
+      "term",
+      "period",
+      "duration"
+    ]
+  },
+  {
+    name: "definition",
+    answerType: "definition",
+    patterns: [/^\s*what (?:is|are)\b/i, /\bdefine\b/i, /\bmeaning of\b/i, /\bwhat does .+ mean\b/i],
+    cueTerms: ["means", "refers to", "defined as", "is all about", "describes"]
+  },
+  {
+    name: "explanation",
+    answerType: "explanation",
+    patterns: [/\bwhy\b/i, /\bexplain\b/i, /\bhow does\b/i],
+    cueTerms: ["because", "therefore", "helps", "allows", "results", "leads", "reason"]
+  },
+  {
+    name: "quantity",
+    answerType: "quantity",
+    patterns: [/\bhow many\b/i, /\bhow much\b/i, /\bnumber of\b/i],
+    cueTerms: ["number", "total", "amount", "percent", "percentage"]
   },
   {
     name: "obligation",
@@ -50,10 +104,16 @@ const INTENT_DEFINITIONS = [
     cueTerms: ["procurement", "purchase", "purchases", "contract", "contracts", "finance", "legal", "security", "vendor"]
   },
   {
-    name: "retention",
+    name: "records-retention",
     answerType: "time",
-    patterns: [/\bretain/i, /\bretention\b/i, /\bexpire\b/i, /\bhow long\b/i],
+    patterns: [/\bretained\b/i, /\bretention (?:period|schedule|policy)\b/i, /\bexpires?\b/i],
     cueTerms: ["retain", "retention", "expire", "years", "days", "months", "backup", "logs", "records"]
+  },
+  {
+    name: "list",
+    answerType: "list",
+    patterns: [/\bwhich\b/i, /\blist\b/i, /\bwhat (?:controls|requirements|steps|activities|items|factors)\b/i],
+    cueTerms: ["include", "includes", "such as", "following", "required"]
   }
 ];
 
@@ -67,8 +127,12 @@ const LOW_SIGNAL_TERMS = new Set([
   "review",
   "days",
   "day",
+  "minutes",
+  "minute",
   "hours",
   "hour",
+  "weeks",
+  "week",
   "months",
   "month",
   "years",
@@ -116,7 +180,7 @@ const CONCEPT_EXPANSIONS = {
   prohibited: ["prohibited", "may not", "suspend", "credentials", "malware", "reverse engineer"],
   activities: ["activities", "credentials", "malware", "scrape", "reverse engineer"],
   retained: ["retained", "retention", "expire", "years", "days"],
-  retention: ["retained", "retention", "expire", "years", "days"],
+  retention: ["retention", "retain", "customer retention", "repeat customer", "churn", "loyalty"],
   backup: ["backup", "backups", "expire", "days"],
   response: ["response", "respond", "update", "status updates", "severity"],
   severity: ["severity", "response", "restoration", "minutes", "hours"]
@@ -181,9 +245,8 @@ function expandConceptTerms(terms, intents) {
 
     for (const [concept, relatedTerms] of Object.entries(CONCEPT_EXPANSIONS)) {
       const conceptStem = stemToken(concept);
-      const relatedStems = relatedTerms.map((entry) => stemToken(entry));
 
-      if (stem === conceptStem || relatedStems.includes(stem)) {
+      if (stem === conceptStem) {
         relatedTerms.forEach((entry) => expansions.add(entry));
       }
     }
@@ -223,7 +286,9 @@ function weightedCoverage(matched, allTerms) {
 function computeAnswerSignal(answerType, loweredText) {
   if (answerType === "time") {
     return /\b(?:\d+|one|two|three|four|five|six|seven|eight|nine|ten|twelve|fifteen|thirty|ninety)\b/i.test(loweredText) &&
-      /\b(day|days|month|months|year|years|hour|hours|business day|business days|quarter)\b/i.test(loweredText)
+      /\b(minute|minutes|hour|hours|day|days|week|weeks|month|months|year|years|business day|business days|quarter)\b/i.test(
+        loweredText
+      )
       ? 1
       : 0;
   }
@@ -244,7 +309,30 @@ function computeAnswerSignal(answerType, loweredText) {
     return /\b(approve|review|record|ticket|workflow|process)\b/i.test(loweredText) ? 1 : 0;
   }
 
+  if (answerType === "definition") {
+    return /\b(means|refers to|defined as|is all about|describes)\b/i.test(loweredText) ? 1 : 0;
+  }
+
+  if (answerType === "explanation") {
+    return /\b(because|therefore|helps|allows|results in|leads to|reason)\b/i.test(loweredText) ? 1 : 0;
+  }
+
+  if (answerType === "comparison") {
+    return /\b(whereas|while|unlike|compared with|difference)\b/i.test(loweredText) ? 1 : 0;
+  }
+
+  if (answerType === "list") {
+    return /(?:^|\n)\s*(?:[-*\u2022]|\d+[\.\)])\s+/m.test(normalizedTextForSignal(loweredText)) ||
+      /\b(include|includes|following|such as)\b/i.test(loweredText)
+      ? 1
+      : 0;
+  }
+
   return 0;
+}
+
+function normalizedTextForSignal(text) {
+  return text.replace(/\r\n/g, "\n");
 }
 
 export function analyzeQuery(query) {

@@ -1,6 +1,21 @@
-import { extractiveSummary, normalizeWhitespace, preview, splitIntoParagraphs, stableHash, topKeywords } from "./text-core.js";
+import { extractiveSummary, normalizeWhitespace, preview, splitIntoParagraphs, splitIntoSentences, stableHash, topKeywords } from "./text-core.js";
 
-function createNode({ kind, title, level, content = "", sourcePath, lineStart = null, lineEnd = null, parentId = null, ordinal = 0 }) {
+const PAGE_MARKER = /^<!--\s*mythos-page:(\d+)\s*-->$/i;
+
+function createNode({
+  kind,
+  title,
+  level,
+  content = "",
+  sourcePath,
+  lineStart = null,
+  lineEnd = null,
+  pageStart = null,
+  pageEnd = null,
+  parentId = null,
+  ordinal = 0,
+  metadata = null
+}) {
   const base = `${sourcePath}:${kind}:${level}:${ordinal}:${title}`;
 
   return {
@@ -15,7 +30,10 @@ function createNode({ kind, title, level, content = "", sourcePath, lineStart = 
     sourcePath,
     lineStart,
     lineEnd,
+    pageStart,
+    pageEnd,
     parentId,
+    metadata,
     children: []
   };
 }
@@ -66,12 +84,36 @@ function detectHeading(line) {
 }
 
 function chooseDocumentTitle(path, text) {
-  const lines = text.split("\n").map((line) => line.trim()).filter(Boolean);
+  const lines = text
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line && !PAGE_MARKER.test(line));
   const firstLine = lines[0];
   const heading = firstLine ? detectHeading(firstLine) : null;
 
   if (heading && heading.level === 1) {
-    return heading.title;
+    const titleParts = [];
+    for (const line of lines.slice(0, 5)) {
+      const candidate = detectHeading(line);
+      if (!candidate || candidate.level !== 1) {
+        break;
+      }
+      titleParts.push(candidate.title);
+      if (titleParts.join(" ").length > 120) {
+        break;
+      }
+    }
+    if (titleParts.length === 1) {
+      return heading.title;
+    }
+
+    const fileName = path.split(/[\\/]/).pop() ?? path;
+    return fileName
+      .replace(/\.[^.]+$/, "")
+      .replace(/^[-_.\s]+/, "")
+      .replace(/[-_]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
   }
 
   if (firstLine && firstLine.length < 100) {
@@ -89,9 +131,56 @@ function attachSectionContent(node, rawLines, fallbackLineStart = null, fallback
     return;
   }
 
-  node.content = content;
+  node.content = normalizeWhitespace([node.content, content].filter(Boolean).join("\n\n"));
   node.lineStart = node.lineStart ?? fallbackLineStart;
   node.lineEnd = fallbackLineEnd ?? node.lineEnd;
+  node.pageStart = node.pageStart ?? rawLines.find((entry) => entry.pageNumber)?.pageNumber ?? null;
+  node.pageEnd = [...rawLines].reverse().find((entry) => entry.pageNumber)?.pageNumber ?? node.pageEnd;
+}
+
+function passageTitle(parentTitle, paragraph, index) {
+  const sentence = splitIntoSentences(paragraph)[0] ?? paragraph;
+  const normalized = preview(sentence.replace(/^[-*\u2022]\s*/, ""), 86);
+  if (normalized && normalized.toLowerCase() !== parentTitle.toLowerCase()) {
+    return normalized;
+  }
+
+  return `${parentTitle} - passage ${index + 1}`;
+}
+
+function splitLongParagraph(paragraph, targetLength = 1400) {
+  if (paragraph.length <= targetLength) {
+    return [paragraph];
+  }
+
+  const sentences = splitIntoSentences(paragraph);
+  if (sentences.length <= 1) {
+    const parts = [];
+    for (let offset = 0; offset < paragraph.length; offset += targetLength) {
+      parts.push(paragraph.slice(offset, offset + targetLength).trim());
+    }
+    return parts.filter(Boolean);
+  }
+
+  const passages = [];
+  let current = [];
+  let currentLength = 0;
+
+  for (const sentence of sentences) {
+    if (current.length > 0 && currentLength + sentence.length > targetLength) {
+      passages.push(current.join(" "));
+      current = [];
+      currentLength = 0;
+    }
+    current.push(sentence);
+    currentLength += sentence.length + 1;
+  }
+
+  if (current.length > 0) {
+    passages.push(current.join(" "));
+  }
+
+  return passages;
 }
 
 function materializeParagraphLeaves(node) {
@@ -103,7 +192,7 @@ function materializeParagraphLeaves(node) {
     return;
   }
 
-  const paragraphs = splitIntoParagraphs(node.content);
+  const paragraphs = splitIntoParagraphs(node.content).flatMap((paragraph) => splitLongParagraph(paragraph));
   const shouldExplodeIntoParagraphs = node.children.length > 0 || paragraphs.length > 1 || node.content.length > 900;
 
   if (!shouldExplodeIntoParagraphs) {
@@ -113,10 +202,12 @@ function materializeParagraphLeaves(node) {
   const paragraphChildren = paragraphs.map((paragraph, index) =>
     createNode({
       kind: "paragraph",
-      title: `${node.title} paragraph ${index + 1}`,
+      title: passageTitle(node.title, paragraph, index),
       level: node.level + 1,
       content: paragraph,
       sourcePath: node.sourcePath,
+      pageStart: node.pageStart,
+      pageEnd: node.pageEnd,
       parentId: node.id,
       ordinal: index + 1
     })
@@ -153,6 +244,41 @@ function hydrateMetadata(node, breadcrumb = []) {
   node.breadcrumb = nextBreadcrumb;
   node.keywords = topKeywords(rawText, 10);
   node.summary = createSummary(node);
+
+  const ownWords = (node.content ?? "").split(/\s+/).filter(Boolean).length;
+  const childWords = node.children.reduce((sum, child) => sum + (child.wordCount ?? 0), 0);
+  node.wordCount = ownWords + childWords;
+  node.readingTimeSeconds = Math.ceil(node.wordCount / 3.5);
+  node.childCount = node.children.length;
+  node.depth = nextBreadcrumb.length - 1;
+}
+
+function assessTextQuality(text, metadata = {}) {
+  const normalized = normalizeWhitespace(text);
+  const tokens = normalized.split(/\s+/).filter(Boolean);
+  const suspiciousSingleLetters = tokens.filter((token) => /^[A-Z0-9]$/.test(token)).length;
+  const replacementCharacters = (normalized.match(/\uFFFD/g) ?? []).length;
+  const warnings = [...(metadata.warnings ?? [])];
+
+  if (normalized.length < 80) {
+    warnings.push("Very little extractable text was found. The file may be scanned, image-only, or empty.");
+  }
+
+  if (tokens.length >= 40 && suspiciousSingleLetters / tokens.length > 0.18) {
+    warnings.push("Extracted text contains many isolated glyphs and may require OCR or a different source file.");
+  }
+
+  if (replacementCharacters > 3) {
+    warnings.push("Extracted text contains invalid replacement characters.");
+  }
+
+  return {
+    characterCount: normalized.length,
+    tokenCount: tokens.length,
+    pageCount: metadata.pageCount ?? null,
+    parser: metadata.parser ?? "unknown",
+    warnings: [...new Set(warnings)]
+  };
 }
 
 function flatten(node, output) {
@@ -166,13 +292,15 @@ function flatten(node, output) {
 export function buildDocumentTree(document) {
   const text = normalizeWhitespace(document.text);
   const title = chooseDocumentTitle(document.path, text);
+  const diagnostics = assessTextQuality(text, document.metadata);
   const root = createNode({
     kind: "document",
     title,
     level: 0,
     content: "",
     sourcePath: document.path,
-    ordinal: 0
+    ordinal: 0,
+    metadata: diagnostics
   });
 
   const lines = text.split("\n");
@@ -182,6 +310,7 @@ export function buildDocumentTree(document) {
   let sectionOrdinal = 0;
   let consumedTitleHeading = false;
   let headingLevelOffset = 0;
+  let currentPage = null;
 
   function flushPendingBody() {
     if (pendingBody.length === 0) {
@@ -195,7 +324,21 @@ export function buildDocumentTree(document) {
   }
 
   lines.forEach((line, lineIndex) => {
-    const heading = detectHeading(line.trim());
+    const trimmedLine = line.trim();
+    const pageMarker = trimmedLine.match(PAGE_MARKER);
+    if (pageMarker) {
+      flushPendingBody();
+      currentPage = Number(pageMarker[1]);
+      root.pageStart = root.pageStart ?? currentPage;
+      root.pageEnd = currentPage;
+      return;
+    }
+
+    if (!trimmedLine && pendingBody.length === 0) {
+      return;
+    }
+
+    const heading = detectHeading(trimmedLine);
 
     if (heading) {
       const firstHeadingIsTitle =
@@ -216,7 +359,7 @@ export function buildDocumentTree(document) {
 
       const normalizedLevel = Math.max(1, heading.level - headingLevelOffset);
 
-      while (stack.length > normalizedLevel) {
+      while (stack.length > 1 && stack[stack.length - 1].level >= normalizedLevel) {
         stack.pop();
       }
 
@@ -227,20 +370,22 @@ export function buildDocumentTree(document) {
         level: normalizedLevel,
         sourcePath: document.path,
         lineStart: lineIndex + 1,
+        pageStart: currentPage,
+        pageEnd: currentPage,
         parentId: parent.id,
         ordinal: ++sectionOrdinal
       });
 
       parent.children.push(section);
       currentNode = section;
-      stack.splice(normalizedLevel);
       stack.push(section);
       return;
     }
 
     pendingBody.push({
       text: line,
-      lineNumber: lineIndex + 1
+      lineNumber: lineIndex + 1,
+      pageNumber: currentPage
     });
   });
 
@@ -269,12 +414,15 @@ export function buildIndex(documents) {
   const maxDepth = nodes.reduce((value, node) => Math.max(value, node.level), 0);
 
   return {
-    version: "0.1.0",
+    version: "1.0.0",
+    strategy: "vectorless-reasoning-tree",
     generatedAt: new Date().toISOString(),
     stats: {
       documentCount: roots.length,
       nodeCount: nodes.length,
-      maxDepth
+      maxDepth,
+      pageCount: roots.reduce((sum, root) => sum + Number(root.metadata?.pageCount ?? 0), 0),
+      warningCount: roots.reduce((sum, root) => sum + (root.metadata?.warnings?.length ?? 0), 0)
     },
     documents: roots
   };
