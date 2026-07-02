@@ -33,9 +33,8 @@ async function sleepMs(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-const DEFAULT_OLLAMA_BASE_URL = "http://localhost:11434/v1";
-const DEFAULT_OLLAMA_MODEL = "qwen3:4b";
-const DEFAULT_OPENAI_BASE_URL = "https://api.openai.com/v1";
+const DEFAULT_OLLAMA_BASE_URL = "http://127.0.0.1:11434/v1";
+const DEFAULT_OLLAMA_MODEL = "llama3";
 
 function trimTrailingSlash(value) {
   return value.replace(/\/+$/, "");
@@ -50,21 +49,127 @@ function isLocalOllamaBaseUrl(baseUrl) {
   }
 }
 
+export function selectBestModel(models) {
+  if (!models || models.length === 0) return null;
+
+  // Filter out embedding models
+  const chatModels = models.filter((name) => {
+    const lower = name.toLowerCase();
+    return !lower.includes("embed") && !lower.includes("mxbai") && !lower.includes("bge") && !lower.includes("minilm");
+  });
+
+  if (chatModels.length === 0) {
+    return models[0];
+  }
+
+  // Prioritize good chat/reasoning models
+  const priorities = ["llama3", "llama", "gemma", "qwen", "mistral", "phi3", "phi", "deepseek"];
+  for (const prio of priorities) {
+    const found = chatModels.find((name) => name.toLowerCase().includes(prio));
+    if (found) {
+      return found;
+    }
+  }
+
+  return chatModels[0];
+}
+
+let _cachedOllamaModel = null;
+let _availableModels = [];
+let _detectionPromise = null;
+
+export async function detectOllamaModel(baseUrl = DEFAULT_OLLAMA_BASE_URL) {
+  let url = trimTrailingSlash(baseUrl);
+  if (url.includes("://localhost:")) {
+    url = url.replace("://localhost:", "://127.0.0.1:");
+  } else if (url.includes("://localhost/")) {
+    url = url.replace("://localhost/", "://127.0.0.1/");
+  } else if (url === "http://localhost") {
+    url = "http://127.0.0.1";
+  }
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 3000);
+  try {
+    const response = await fetch(`${url}/models`, { signal: controller.signal });
+    if (response.ok) {
+      const body = await response.json();
+      const models = (Array.isArray(body.data) ? body.data.map((m) => m.id) : []).filter(Boolean);
+      if (models.length > 0) {
+        _availableModels = models;
+        _cachedOllamaModel = selectBestModel(models);
+        return _cachedOllamaModel;
+      }
+    }
+  } catch {
+    // Ignore and try native next
+  } finally {
+    clearTimeout(timeout);
+  }
+
+  // Try native api tags
+  try {
+    const parsedUrl = new URL(url);
+    const nativeUrl = `${parsedUrl.protocol}//${parsedUrl.host}/api/tags`;
+    const controller2 = new AbortController();
+    const timeout2 = setTimeout(() => controller2.abort(), 3000);
+    const response = await fetch(nativeUrl, { signal: controller2.signal });
+    if (response.ok) {
+      const body = await response.json();
+      if (body && Array.isArray(body.models)) {
+        const models = body.models.map((m) => m.name).filter(Boolean);
+        if (models.length > 0) {
+          _availableModels = models;
+          _cachedOllamaModel = selectBestModel(models);
+          return _cachedOllamaModel;
+        }
+      }
+    }
+    clearTimeout(timeout2);
+  } catch {
+    // Ignore
+  }
+
+  return null;
+}
+
+// Start auto-detection immediately at startup
+_detectionPromise = detectOllamaModel()
+  .then((model) => {
+    if (model) {
+      console.log(`[LLM Startup] Detected local Ollama model: ${model}. Active models: ${_availableModels.join(", ")}`);
+    } else {
+      console.log(`[LLM Startup] No local Ollama models detected. Make sure Ollama is running and has models installed.`);
+    }
+    return model;
+  })
+  .catch((err) => {
+    console.log(`[LLM Startup] Warning: Local model detection encountered an error: ${err.message}`);
+    return null;
+  });
+
 export function resolveLlmRuntimeConfig(overrides = {}) {
   const apiKey = overrides.apiKey ?? process.env.LLM_API_KEY ?? "";
   const explicitBaseUrl = overrides.baseUrl ?? process.env.LLM_BASE_URL ?? process.env.OLLAMA_BASE_URL ?? "";
-  const configuredBaseUrl = explicitBaseUrl || (apiKey ? DEFAULT_OPENAI_BASE_URL : DEFAULT_OLLAMA_BASE_URL);
-  const baseUrl = trimTrailingSlash(configuredBaseUrl);
-  const usesLocalOllama = isLocalOllamaBaseUrl(baseUrl);
+  const configuredBaseUrl = explicitBaseUrl || DEFAULT_OLLAMA_BASE_URL;
+  let baseUrl = trimTrailingSlash(configuredBaseUrl);
+  if (baseUrl.includes("://localhost:")) {
+    baseUrl = baseUrl.replace("://localhost:", "://127.0.0.1:");
+  } else if (baseUrl.includes("://localhost/")) {
+    baseUrl = baseUrl.replace("://localhost/", "://127.0.0.1/");
+  } else if (baseUrl === "http://localhost") {
+    baseUrl = "http://127.0.0.1";
+  }
   const model =
     overrides.model ??
     process.env.LLM_MODEL ??
     process.env.OLLAMA_MODEL ??
-    (usesLocalOllama ? DEFAULT_OLLAMA_MODEL : "gpt-4.1-mini");
-  const timeoutMs = Number(overrides.timeoutMs ?? process.env.LLM_TIMEOUT_MS ?? 45000);
-  const provider = usesLocalOllama ? "ollama" : "openai-compatible";
-  const requiresApiKey = !usesLocalOllama;
-  const configured = usesLocalOllama ? Boolean(explicitBaseUrl) : Boolean(apiKey);
+    _cachedOllamaModel ??
+    DEFAULT_OLLAMA_MODEL;
+  const timeoutMs = Number(overrides.timeoutMs ?? process.env.LLM_TIMEOUT_MS ?? 300000);
+  const provider = "ollama";
+  const requiresApiKey = false;
+  const configured = true;
 
   return {
     apiKey,
@@ -85,11 +190,11 @@ export class OpenAICompatibleClient {
     }
 
     Object.assign(this, runtime);
-    this.maxRetries = Number(options.maxRetries ?? 3);
+    this.maxRetries = Number(options.maxRetries ?? (runtime.provider === "ollama" ? 1 : 3));
     this.metering = { totalCalls: 0, totalTokens: 0, totalLatencyMs: 0, errors: 0 };
   }
 
-  async chat({ system, user, temperature = 0.1, maxTokens = 1600 }) {
+  async chat({ system, user, temperature = 0.1, maxTokens = this.provider === "ollama" ? 800 : 1600 }) {
     let lastError = null;
 
     for (let attempt = 0; attempt < this.maxRetries; attempt++) {
@@ -256,31 +361,110 @@ export class OpenAICompatibleReasoner {
 
 export async function checkLlmAvailability(options = {}) {
   const runtime = resolveLlmRuntimeConfig(options);
-  if (!runtime.configured) {
-    return {
-      ...runtime,
-      available: false,
-      status: "not-configured"
-    };
+  if (_detectionPromise) {
+    try {
+      await _detectionPromise;
+    } catch {
+      // Ignore
+    }
   }
 
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), Math.min(runtime.timeoutMs, 2500));
+  const timeout = setTimeout(() => controller.abort(), Math.min(runtime.timeoutMs, 8000));
   try {
     const response = await fetch(`${runtime.baseUrl}/models`, {
       headers: runtime.apiKey ? { authorization: `Bearer ${runtime.apiKey}` } : {},
       signal: controller.signal
     });
+    let models = [];
+    if (response.ok) {
+      try {
+        const body = await response.json();
+        models = (Array.isArray(body.data) ? body.data.map((m) => m.id) : Array.isArray(body) ? body.map((m) => m.id ?? m) : []).filter(Boolean);
+      } catch {
+        // Ignore
+      }
+    } else {
+      // Try native api tags
+      try {
+        const parsedUrl = new URL(runtime.baseUrl);
+        const nativeUrl = `${parsedUrl.protocol}//${parsedUrl.host}/api/tags`;
+        const controller2 = new AbortController();
+        const timeout2 = setTimeout(() => controller2.abort(), 3000);
+        const nativeResponse = await fetch(nativeUrl, { signal: controller2.signal });
+        if (nativeResponse.ok) {
+          const body = await nativeResponse.json();
+          if (body && Array.isArray(body.models)) {
+            models = body.models.map((m) => m.name).filter(Boolean);
+          }
+        }
+        clearTimeout(timeout2);
+      } catch {
+        // Ignore
+      }
+    }
+
+    let resolvedModel = runtime.model;
+    if (models.length > 0) {
+      _availableModels = models;
+      if (!models.includes(runtime.model)) {
+        const modelBase = runtime.model.split(":")[0];
+        const match = models.find((m) => m === runtime.model || m.startsWith(modelBase));
+        resolvedModel = match || models[0];
+      }
+      _cachedOllamaModel = resolvedModel;
+    }
+
+    const available = response.ok || models.length > 0;
     return {
       ...runtime,
-      available: response.ok,
-      status: response.ok ? "available" : `http-${response.status}`
+      model: resolvedModel,
+      available,
+      status: available ? "available" : `http-${response.status}`,
+      models
     };
-  } catch {
+  } catch (error) {
+    // If connection failed, check native tags as fallback
+    try {
+      const parsedUrl = new URL(runtime.baseUrl);
+      const nativeUrl = `${parsedUrl.protocol}//${parsedUrl.host}/api/tags`;
+      const controller2 = new AbortController();
+      const timeout2 = setTimeout(() => controller2.abort(), 3000);
+      const response = await fetch(nativeUrl, { signal: controller2.signal });
+      let models = [];
+      if (response.ok) {
+        const body = await response.json();
+        if (body && Array.isArray(body.models)) {
+          models = body.models.map((m) => m.name).filter(Boolean);
+        }
+      }
+      clearTimeout(timeout2);
+      if (models.length > 0) {
+        _availableModels = models;
+        let resolvedModel = runtime.model;
+        if (!models.includes(runtime.model)) {
+          const modelBase = runtime.model.split(":")[0];
+          const match = models.find((m) => m === runtime.model || m.startsWith(modelBase));
+          resolvedModel = match || models[0];
+        }
+        _cachedOllamaModel = resolvedModel;
+        return {
+          ...runtime,
+          model: resolvedModel,
+          available: true,
+          status: "available",
+          models
+        };
+      }
+    } catch {
+      // Ignore
+    }
+
     return {
       ...runtime,
       available: false,
-      status: "unreachable"
+      status: "unreachable",
+      models: []
     };
   } finally {
     clearTimeout(timeout);

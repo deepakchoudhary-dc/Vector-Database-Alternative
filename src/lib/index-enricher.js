@@ -1,5 +1,5 @@
 import { buildIndex } from "./indexer.js";
-import { OpenAICompatibleClient, resolveLlmRuntimeConfig } from "./llm-reasoner.js";
+import { OpenAICompatibleClient, resolveLlmRuntimeConfig, detectOllamaModel } from "./llm-reasoner.js";
 import { normalizeWhitespace, preview } from "./text-core.js";
 
 function flattenNodes(index) {
@@ -76,6 +76,11 @@ function applySummaryBatch(batch, parsed) {
 }
 
 export async function enrichIndex(index, options = {}) {
+  try {
+    await detectOllamaModel(options.llm?.baseUrl);
+  } catch {
+    // Ignore
+  }
   const requestedMode = options.mode ?? "auto";
   const runtime = resolveLlmRuntimeConfig(options.llm);
   const shouldUseLlm = requestedMode === "llm" || (requestedMode === "auto" && runtime.configured);

@@ -101,6 +101,19 @@ async function getLlmHealth() {
   return value;
 }
 
+async function getResolvedLlmOverrides() {
+  const health = await getLlmHealth();
+  if (!health.available) {
+    return undefined;
+  }
+  return {
+    baseUrl: health.baseUrl,
+    model: health.model,
+    apiKey: health.apiKey || undefined,
+    timeoutMs: health.timeoutMs
+  };
+}
+
 function commonHeaders(contentType, options = {}) {
   const headers = {
     "content-type": contentType,
@@ -399,6 +412,9 @@ async function handleClearCorpus() {
 async function handleRetrieve(body) {
   const indexPath = await requireRuntimeIndex(body.indexPath);
   const options = normalizeRetrieveRequest(body);
+  if (!options.llm) {
+    options.llm = await getResolvedLlmOverrides();
+  }
   const index = await readJson(indexPath);
   const payload = await retrieve(index, options.query, options);
 
@@ -412,6 +428,9 @@ async function handleRetrieve(body) {
 async function handleAnswer(body) {
   const indexPath = await requireRuntimeIndex(body.indexPath);
   const options = normalizeAnswerRequest(body);
+  if (!options.llm) {
+    options.llm = await getResolvedLlmOverrides();
+  }
   const index = await readJson(indexPath);
   const payload = await answerQuery(index, options.query, options);
 
@@ -494,7 +513,8 @@ async function handleStatus() {
       llmProvider: llmRuntime.provider,
       llmModel: llmRuntime.model,
       llmBaseUrl: llmRuntime.baseUrl,
-      llmRequiresApiKey: llmRuntime.requiresApiKey
+      llmRequiresApiKey: llmRuntime.requiresApiKey,
+      llmModels: llmRuntime.models ?? []
     },
     security: {
       apiKeyRequired: Boolean(API_KEY)

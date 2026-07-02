@@ -1,5 +1,5 @@
 import { analyzeQuery, isLowSignalTerm, scoreTextAgainstQuery } from "./query-analysis.js";
-import { OpenAICompatibleClient, resolveLlmRuntimeConfig } from "./llm-reasoner.js";
+import { OpenAICompatibleClient, resolveLlmRuntimeConfig, detectOllamaModel } from "./llm-reasoner.js";
 import { retrieve } from "./retriever.js";
 import { normalizeWhitespace, preview, splitIntoSentences } from "./text-core.js";
 
@@ -306,6 +306,11 @@ function citedNumbers(answer) {
 }
 
 async function synthesizeGroundedAnswer({ query, analysis, evidence, citationOrder, options }) {
+  try {
+    await detectOllamaModel(options.llm?.baseUrl);
+  } catch {
+    // Ignore
+  }
   const runtime = resolveLlmRuntimeConfig(options.llm);
   const reasonerMode = options.reasoner ?? "auto";
   const shouldUseLlm = reasonerMode === "llm" || (reasonerMode === "auto" && runtime.configured);

@@ -1,4 +1,4 @@
-import { OpenAICompatibleReasoner, resolveLlmRuntimeConfig } from "./llm-reasoner.js";
+import { OpenAICompatibleReasoner, resolveLlmRuntimeConfig, detectOllamaModel } from "./llm-reasoner.js";
 import { analyzeQuery, describeNodeMatch, scoreNodeAgainstAnalysis } from "./query-analysis.js";
 import { preview } from "./text-core.js";
 
@@ -98,6 +98,13 @@ class ResilientReasoner {
       return heuristicDecision;
     }
 
+    const parentDepth = context.parent.id === "corpus" ? -1 : (context.parent.depth ?? 0);
+    const maxLlmDepth = Number(process.env.MYTHOS_MAX_LLM_DEPTH ?? 0);
+    
+    if (parentDepth > maxLlmDepth) {
+      return heuristicDecision;
+    }
+
     this.stats.llmCalls += 1;
     try {
       const llmDecision = await this.llm.rankChildren(context);
@@ -179,6 +186,11 @@ function buildResult(node, state, analysis) {
 }
 
 export async function retrieve(index, query, options = {}) {
+  try {
+    await detectOllamaModel(options.llm?.baseUrl);
+  } catch {
+    // Ignore
+  }
   const analysis = analyzeQuery(query);
   const lookup = createLookup(index);
   const reasoner = new ResilientReasoner(options.reasoner ?? "auto", options);

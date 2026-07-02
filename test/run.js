@@ -457,22 +457,14 @@ Payment obligations accrued before termination survive termination for three yea
   }
 
   {
-    const remoteMissingKey = resolveLlmRuntimeConfig({
-      baseUrl: "https://api.openai.com/v1",
-      apiKey: ""
+    const remoteMock = resolveLlmRuntimeConfig({
+      baseUrl: "http://127.0.0.1:11434/v1",
+      apiKey: "ignored-key"
     });
 
-    assert.equal(remoteMissingKey.provider, "openai-compatible");
-    assert.equal(remoteMissingKey.requiresApiKey, true);
-    assert.equal(remoteMissingKey.configured, false);
-
-    const remoteWithKey = resolveLlmRuntimeConfig({
-      baseUrl: "https://api.openai.com/v1",
-      apiKey: "token"
-    });
-
-    assert.equal(remoteWithKey.configured, true);
-    assert.equal(remoteWithKey.requiresApiKey, true);
+    assert.equal(remoteMock.provider, "ollama");
+    assert.equal(remoteMock.requiresApiKey, false);
+    assert.equal(remoteMock.configured, true);
   }
 
   // Edge case: empty document

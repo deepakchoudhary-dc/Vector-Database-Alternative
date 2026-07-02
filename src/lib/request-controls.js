@@ -68,7 +68,8 @@ export function normalizeRetrieveRequest(body = {}) {
     llm: body.llm && typeof body.llm === "object" ? {
       apiKey: typeof body.llm.apiKey === "string" ? body.llm.apiKey : undefined,
       baseUrl: typeof body.llm.baseUrl === "string" ? body.llm.baseUrl : undefined,
-      model: typeof body.llm.model === "string" ? body.llm.model : undefined
+      model: typeof body.llm.model === "string" ? body.llm.model : undefined,
+      timeoutMs: typeof body.llm.timeoutMs === "number" ? body.llm.timeoutMs : undefined
     } : undefined
   };
 }

@@ -56,22 +56,22 @@ const elements = {
   treeSurface: $("#treeSurface"),
   toast: $("#toast"),
   securityDialog: $("#securityDialog"),
-  apiKeyInput: $("#apiKeyInput"),
   saveApiKeyBtn: $("#saveApiKeyBtn"),
   llmProviderInput: $("#llmProviderInput"),
   llmBaseUrlInput: $("#llmBaseUrlInput"),
   llmModelInput: $("#llmModelInput"),
-  llmApiKeyInput: $("#llmApiKeyInput")
+  llmApiKeyInput: $("#llmApiKeyInput"),
+  llmTimeoutInput: $("#llmTimeoutInput")
 };
 
 const state = {
   status: null,
   queuedFiles: [],
-  apiKey: localStorage.getItem("mythos-api-key") ?? "",
   llmProvider: localStorage.getItem("mythos-llm-provider") ?? "none",
   llmBaseUrl: localStorage.getItem("mythos-llm-base-url") ?? "",
   llmModel: localStorage.getItem("mythos-llm-model") ?? "",
   llmApiKey: localStorage.getItem("mythos-llm-api-key") ?? "",
+  llmTimeout: localStorage.getItem("mythos-llm-timeout") ?? "",
   toastTimer: null,
   darkMode: localStorage.getItem("mythos-dark") ?? "auto"
 };
@@ -505,6 +505,7 @@ function queryOptions() {
   const userLlmBaseUrl = localStorage.getItem("mythos-llm-base-url") || "";
   const userLlmModel = localStorage.getItem("mythos-llm-model") || "";
   const userLlmApiKey = localStorage.getItem("mythos-llm-api-key") || "";
+  const userLlmTimeout = localStorage.getItem("mythos-llm-timeout") || "";
 
   return {
     query: elements.queryInput.value.trim(),
@@ -515,7 +516,8 @@ function queryOptions() {
     llm: (userLlmProvider !== "none" && userLlmBaseUrl && userLlmModel) ? {
       baseUrl: userLlmBaseUrl,
       model: userLlmModel,
-      apiKey: userLlmApiKey
+      apiKey: userLlmApiKey,
+      timeoutMs: userLlmTimeout ? Number(userLlmTimeout) : undefined
     } : undefined
   };
 }
@@ -944,54 +946,58 @@ $$(".workspace-nav__item").forEach((button) => {
   button.addEventListener("click", () => setView(button.dataset.view));
 });
 elements.securityBtn.addEventListener("click", () => {
-  elements.apiKeyInput.value = state.apiKey;
   elements.llmProviderInput.value = state.llmProvider;
   elements.llmBaseUrlInput.value = state.llmBaseUrl;
   elements.llmModelInput.value = state.llmModel;
   elements.llmApiKeyInput.value = state.llmApiKey;
+  elements.llmTimeoutInput.value = state.llmTimeout;
   elements.securityDialog.showModal();
 });
 
 elements.llmProviderInput.addEventListener("change", () => {
   const provider = elements.llmProviderInput.value;
   if (provider === "ollama") {
-    elements.llmBaseUrlInput.value = "http://localhost:11434/v1";
-    elements.llmModelInput.value = "qwen3:4b";
+    elements.llmBaseUrlInput.value = "http://127.0.0.1:11434/v1";
+    const availableModels = state.status?.features?.llmModels ?? [];
+    if (availableModels.length > 0) {
+      elements.llmModelInput.value = availableModels[0];
+    } else {
+      elements.llmModelInput.value = "qwen3:4b";
+    }
     elements.llmApiKeyInput.value = "";
     elements.llmApiKeyInput.placeholder = "Not required for local Ollama";
+    elements.llmTimeoutInput.value = "300000";
   } else if (provider === "openai") {
     elements.llmBaseUrlInput.value = "https://api.openai.com/v1";
     elements.llmModelInput.value = "gpt-4o-mini";
     elements.llmApiKeyInput.placeholder = "sk-proj-... (OpenAI Key)";
+    elements.llmTimeoutInput.value = "120000";
   } else if (provider === "anthropic") {
     elements.llmBaseUrlInput.value = "https://api.anthropic.com/v1";
     elements.llmModelInput.value = "claude-3-5-sonnet";
     elements.llmApiKeyInput.placeholder = "sk-ant-... (Anthropic Key)";
+    elements.llmTimeoutInput.value = "120000";
   } else if (provider === "gemini") {
     elements.llmBaseUrlInput.value = "https://generativelanguage.googleapis.com/v1beta/openai";
     elements.llmModelInput.value = "gemini-1.5-flash";
     elements.llmApiKeyInput.placeholder = "AIzaSy... (Gemini Key)";
+    elements.llmTimeoutInput.value = "120000";
   } else if (provider === "none") {
     elements.llmBaseUrlInput.value = "";
     elements.llmModelInput.value = "";
     elements.llmApiKeyInput.value = "";
     elements.llmApiKeyInput.placeholder = "Leave empty for local Ollama";
+    elements.llmTimeoutInput.value = "";
   }
 });
 
 elements.saveApiKeyBtn.addEventListener("click", (event) => {
   event.preventDefault();
-  state.apiKey = elements.apiKeyInput.value.trim();
   state.llmProvider = elements.llmProviderInput.value;
   state.llmBaseUrl = elements.llmBaseUrlInput.value.trim();
   state.llmModel = elements.llmModelInput.value.trim();
   state.llmApiKey = elements.llmApiKeyInput.value.trim();
-
-  if (state.apiKey) {
-    localStorage.setItem("mythos-api-key", state.apiKey);
-  } else {
-    localStorage.removeItem("mythos-api-key");
-  }
+  state.llmTimeout = elements.llmTimeoutInput.value.trim();
 
   localStorage.setItem("mythos-llm-provider", state.llmProvider);
 
@@ -1011,6 +1017,12 @@ elements.saveApiKeyBtn.addEventListener("click", (event) => {
     localStorage.setItem("mythos-llm-api-key", state.llmApiKey);
   } else {
     localStorage.removeItem("mythos-llm-api-key");
+  }
+
+  if (state.llmTimeout) {
+    localStorage.setItem("mythos-llm-timeout", state.llmTimeout);
+  } else {
+    localStorage.removeItem("mythos-llm-timeout");
   }
 
   elements.securityDialog.close();

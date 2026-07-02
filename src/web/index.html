@@ -231,18 +231,9 @@
     <dialog id="securityDialog" class="dialog">
       <form method="dialog">
         <div class="eyebrow">Control Room Settings</div>
-        <h2>Access & LLM Config</h2>
-        
-        <fieldset style="border:none; padding:0; margin:0 0 16px 0;">
-          <legend style="font-weight:600; font-size:0.9rem; margin-bottom:8px; color:var(--accent);">Server Authentication</legend>
-          <label class="field">
-            <span>Mythos Bearer Token</span>
-            <input id="apiKeyInput" type="password" autocomplete="off" placeholder="Only if MYTHOS_API_KEY is enabled">
-          </label>
-        </fieldset>
+        <h2>LLM Configuration</h2>
 
         <fieldset style="border:none; padding:0; margin:0 0 16px 0;">
-          <legend style="font-weight:600; font-size:0.9rem; margin-bottom:8px; color:var(--accent);">LLM Reasoner (Optional Override)</legend>
           <label class="field" style="margin-bottom:8px;">
             <span>LLM Provider</span>
             <select id="llmProviderInput">
@@ -256,15 +247,19 @@
           </label>
           <label class="field" style="margin-bottom:8px;">
             <span>LLM Base URL</span>
-            <input id="llmBaseUrlInput" type="text" placeholder="e.g. http://localhost:11434/v1">
+            <input id="llmBaseUrlInput" type="text" placeholder="e.g. http://127.0.0.1:11434/v1">
           </label>
           <label class="field" style="margin-bottom:8px;">
             <span>LLM Model Name</span>
             <input id="llmModelInput" type="text" placeholder="e.g. qwen3:4b or gpt-4o-mini">
           </label>
-          <label class="field">
+          <label class="field" style="margin-bottom:8px;">
             <span>LLM API Key</span>
             <input id="llmApiKeyInput" type="password" autocomplete="off" placeholder="Leave empty for local Ollama">
+          </label>
+          <label class="field">
+            <span>LLM Timeout (ms)</span>
+            <input id="llmTimeoutInput" type="number" min="1000" max="600000" placeholder="e.g. 300000">
           </label>
         </fieldset>
 
