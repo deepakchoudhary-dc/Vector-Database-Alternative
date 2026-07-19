@@ -1,7 +1,52 @@
 import { OpenAICompatibleReasoner, resolveLlmRuntimeConfig, detectOllamaModel } from "./llm-reasoner.js";
-import { analyzeQuery, describeNodeMatch, scoreNodeAgainstAnalysis } from "./query-analysis.js";
+import { analyzeQuery, describeNodeMatch, scoreNodeAgainstAnalysis as baseScoreNodeAgainstAnalysis } from "./query-analysis.js";
 import { preview } from "./text-core.js";
 
+// Defensive cyber-retrieval profiles. These improve evidence ranking only; they do
+// not generate remediation commands, execute actions, or change source material.
+const CYBER_CAPABILITIES = Object.freeze({
+  "identity-and-access": ["identity", "iam", "mfa", "authentication", "authorization", "privileged", "access", "least privilege", "role-based"],
+  "incident-response": ["incident", "breach", "containment", "eradication", "forensics", "notification", "recovery"],
+  "detection-and-monitoring": ["detection", "monitoring", "logging", "siem", "alert", "telemetry", "indicator", "ioc", "threat hunting"],
+  "vulnerability-management": ["vulnerability", "cve", "patch", "remediation", "scan", "exposure", "hardening"],
+  "data-protection": ["encryption", "key management", "backup", "data loss", "retention", "classification", "secrets"],
+  "governance-and-assurance": ["security", "cyber", "risk", "compliance", "control", "controls", "audit", "nist", "iso 27001"]
+});
+
+function deriveCyberContext(query) {
+  const normalizedQuery = String(query ?? "").toLowerCase();
+  const profiles = Object.entries(CYBER_CAPABILITIES)
+    .map(([name, terms]) => ({ name, terms: terms.filter((term) => normalizedQuery.includes(term)) }))
+    .filter((profile) => profile.terms.length > 0);
+
+  return { active: profiles.length > 0, profiles };
+}
+
+function scoreNodeWithCyber(node, analysis) {
+  const match = baseScoreNodeAgainstAnalysis(node, analysis);
+  const cyber = analysis.cyber;
+  if (!cyber?.active) {
+    return match;
+  }
+
+  const nodeText = [node.title, node.summary, node.content, ...(node.keywords ?? []), ...(node.breadcrumb ?? [])]
+    .filter((value) => typeof value === "string")
+    .join(" ")
+    .toLowerCase();
+  const alignedProfiles = cyber.profiles
+    .map((profile) => ({ name: profile.name, matches: profile.terms.filter((term) => nodeText.includes(term)) }))
+    .filter((profile) => profile.matches.length > 0);
+  const cyberMatches = [...new Set(alignedProfiles.flatMap((profile) => profile.matches))];
+  const coverage = alignedProfiles.length / cyber.profiles.length;
+  const boost = Math.min(0.14, coverage * 0.09 + Math.min(cyberMatches.length, 3) * 0.015);
+
+  return {
+    ...match,
+    score: Math.min(1, match.score + boost),
+    matches: [...new Set([...match.matches, ...cyberMatches])],
+    cyber: { profiles: alignedProfiles.map((profile) => profile.name), matches: cyberMatches, boost }
+  };
+}
 function createLookup(index) {
   const entries = [];
 
@@ -20,11 +65,11 @@ function createLookup(index) {
 }
 
 function scoreExpansionCandidate(node, analysis) {
-  const match = scoreNodeAgainstAnalysis(node, analysis);
+  const match = scoreNodeWithCyber(node, analysis);
   const childPreview = (node.children ?? [])
     .map((child) => ({
       title: child.title,
-      match: scoreNodeAgainstAnalysis(child, analysis)
+      match: scoreNodeWithCyber(child, analysis)
     }))
     .sort((left, right) => right.match.score - left.match.score)[0];
   let score = match.score;
@@ -163,7 +208,11 @@ function overlapsExisting(candidate, existing) {
 }
 
 function buildResult(node, state, analysis) {
-  const relevance = scoreNodeAgainstAnalysis(node, analysis);
+  const relevance = scoreNodeWithCyber(node, analysis);
+  const cyberReason = relevance.cyber?.profiles?.length
+    ? "cyber capability: " + relevance.cyber.profiles.join(", ")
+    : "";
+  const reason = [describeNodeMatch(relevance), cyberReason].filter(Boolean).join("; ");
 
   return {
     id: node.id,
@@ -181,7 +230,7 @@ function buildResult(node, state, analysis) {
     contentPreview: preview(node.content || node.summary, 320),
     matches: relevance.matches,
     path: state.path,
-    reason: describeNodeMatch(relevance)
+    reason
   };
 }
 
@@ -192,6 +241,7 @@ export async function retrieve(index, query, options = {}) {
     // Ignore
   }
   const analysis = analyzeQuery(query);
+  analysis.cyber = deriveCyberContext(query);
   const lookup = createLookup(index);
   const reasoner = new ResilientReasoner(options.reasoner ?? "auto", options);
   const branchWidth = Number(options.branchWidth ?? 3);
@@ -251,7 +301,7 @@ export async function retrieve(index, query, options = {}) {
       continue;
     }
 
-    const nodeScore = scoreNodeAgainstAnalysis(node, analysis);
+    const nodeScore = scoreNodeWithCyber(node, analysis);
     const shouldCapture =
       node.kind === "paragraph" ||
       node.children.length === 0 ||
@@ -344,7 +394,7 @@ export async function retrieve(index, query, options = {}) {
       if (visited.has(document.id)) {
         continue;
       }
-      const docScore = scoreNodeAgainstAnalysis(document, analysis);
+      const docScore = scoreNodeWithCyber(document, analysis);
       if (docScore.score >= 0.05) {
         widenFrontier.push({ id: document.id, depth: 0, score: docScore.score, path: [document.id] });
       }
@@ -360,7 +410,7 @@ export async function retrieve(index, query, options = {}) {
       widenVisits += 1;
       const node = lookup.get(state.id);
       if (!node) continue;
-      const nodeScore = scoreNodeAgainstAnalysis(node, analysis);
+      const nodeScore = scoreNodeWithCyber(node, analysis);
       if (node.kind === "paragraph" || node.children.length === 0 || nodeScore.score >= 0.1) {
         results.push(buildResult(node, state, analysis));
       }
@@ -397,7 +447,7 @@ export async function retrieve(index, query, options = {}) {
 
     return {
       query,
-      analysis: { terms: analysis.terms, phrases: analysis.phrases, intents: analysis.intents, answerType: analysis.answerType },
+      analysis: { terms: analysis.terms, phrases: analysis.phrases, intents: analysis.intents, answerType: analysis.answerType, cyberCapabilities: analysis.cyber.profiles.map((profile) => profile.name) },
       stats: {
         totalNodes: lookup.size,
         visitedNodes: visited.size,
@@ -422,7 +472,8 @@ export async function retrieve(index, query, options = {}) {
       terms: analysis.terms,
       phrases: analysis.phrases,
       intents: analysis.intents,
-      answerType: analysis.answerType
+      answerType: analysis.answerType,
+      cyberCapabilities: analysis.cyber.profiles.map((profile) => profile.name)
     },
     stats: {
       totalNodes: lookup.size,
