@@ -70,12 +70,16 @@ const state = {
   llmProvider: localStorage.getItem("mythos-llm-provider") ?? "none",
   llmBaseUrl: localStorage.getItem("mythos-llm-base-url") ?? "",
   llmModel: localStorage.getItem("mythos-llm-model") ?? "",
-  llmApiKey: localStorage.getItem("mythos-llm-api-key") ?? "",
+  // Secrets must not survive the browser session. Keep an optional key only in
+  // memory; endpoint/model preferences remain safe to persist.
+  llmApiKey: "",
   llmTimeout: localStorage.getItem("mythos-llm-timeout") ?? "",
   toastTimer: null,
   darkMode: localStorage.getItem("mythos-dark") ?? "auto"
 };
 
+// Clear credentials left behind by versions that persisted them in localStorage.
+localStorage.removeItem("mythos-llm-api-key");
 /* ── Theme ──────────────────────────────────────────────────────── */
 
 function applyTheme() {
@@ -274,9 +278,9 @@ function renderStatus(status) {
     }
   }
 
-  const userLlmProvider = localStorage.getItem("mythos-llm-provider") || "none";
-  const userLlmBaseUrl = localStorage.getItem("mythos-llm-base-url") || "";
-  const userLlmModel = localStorage.getItem("mythos-llm-model") || "";
+  const userLlmProvider = state.llmProvider;
+  const userLlmBaseUrl = state.llmBaseUrl;
+  const userLlmModel = state.llmModel;
   const hasUserLlm = userLlmProvider !== "none" && Boolean(userLlmBaseUrl && userLlmModel);
 
   if (hasUserLlm) {
@@ -501,11 +505,11 @@ async function handleClearCorpus() {
 /* ── Query ──────────────────────────────────────────────────────── */
 
 function queryOptions() {
-  const userLlmProvider = localStorage.getItem("mythos-llm-provider") || "none";
-  const userLlmBaseUrl = localStorage.getItem("mythos-llm-base-url") || "";
-  const userLlmModel = localStorage.getItem("mythos-llm-model") || "";
-  const userLlmApiKey = localStorage.getItem("mythos-llm-api-key") || "";
-  const userLlmTimeout = localStorage.getItem("mythos-llm-timeout") || "";
+  const userLlmProvider = state.llmProvider;
+  const userLlmBaseUrl = state.llmBaseUrl;
+  const userLlmModel = state.llmModel;
+  const userLlmApiKey = state.llmApiKey;
+  const userLlmTimeout = state.llmTimeout;
 
   return {
     query: elements.queryInput.value.trim(),
@@ -1013,11 +1017,7 @@ elements.saveApiKeyBtn.addEventListener("click", (event) => {
     localStorage.removeItem("mythos-llm-model");
   }
 
-  if (state.llmApiKey) {
-    localStorage.setItem("mythos-llm-api-key", state.llmApiKey);
-  } else {
-    localStorage.removeItem("mythos-llm-api-key");
-  }
+  localStorage.removeItem("mythos-llm-api-key");
 
   if (state.llmTimeout) {
     localStorage.setItem("mythos-llm-timeout", state.llmTimeout);
@@ -1027,6 +1027,7 @@ elements.saveApiKeyBtn.addEventListener("click", (event) => {
 
   elements.securityDialog.close();
   refreshStatus().catch((error) => showToast(error.message, "error"));
+  showToast("LLM settings saved. The API key stays only in this browser session.");
 });
 
 // Theme toggle
