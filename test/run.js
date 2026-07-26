@@ -9,7 +9,7 @@ import { compareStrategies, evaluateIndex } from "../src/lib/evaluator.js";
 import { collectDocuments, collectDocumentsWithDiagnostics } from "../src/lib/fs-documents.js";
 import { buildIndex } from "../src/lib/indexer.js";
 import { resolveLlmRuntimeConfig } from "../src/lib/llm-reasoner.js";
-import { FixedWindowRateLimiter, normalizeAnswerRequest, normalizeBenchmarkRequest, normalizeRetrieveRequest } from "../src/lib/request-controls.js";
+import { FixedWindowRateLimiter, normalizeAnswerRequest, normalizeBenchmarkRequest, normalizeRetrieveRequest, validateLlmBaseUrl } from "../src/lib/request-controls.js";
 import { retrieve } from "../src/lib/retriever.js";
 
 async function run() {
@@ -445,6 +445,15 @@ Payment obligations accrued before termination survive termination for three yea
   }
 
   {
+  {
+    assert.equal(validateLlmBaseUrl("http://localhost:11434/v1"), "http://localhost:11434/v1");
+    assert.equal(validateLlmBaseUrl("https://api.openai.com/v1"), "https://api.openai.com/v1");
+    assert.equal(validateLlmBaseUrl("https://gateway.example.test/v1", new Set(["https://gateway.example.test"])), "https://gateway.example.test/v1");
+    for (const unapprovedUrl of ["http://169.254.169.254/latest/meta-data", "http://127.0.0.1:3000", "https://attacker.example/v1", "file:///etc/passwd"]) {
+      assert.throws(() => validateLlmBaseUrl(unapprovedUrl), /not an approved provider endpoint|HTTP\(S\)/i);
+    }
+  }
+
     const local = resolveLlmRuntimeConfig({
       baseUrl: "http://localhost:11434/v1",
       model: "qwen3:1.7b"

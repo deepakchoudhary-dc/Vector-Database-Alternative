@@ -39,6 +39,74 @@ function normalizeReasoner(value) {
   return normalized;
 }
 
+const BUILT_IN_LLM_ORIGINS = new Set([
+  "https://api.openai.com",
+  "https://api.anthropic.com",
+  "https://generativelanguage.googleapis.com"
+]);
+
+function configuredLlmOrigins() {
+  const configured = [process.env.LLM_BASE_URL, process.env.MYTHOS_ALLOWED_LLM_ORIGINS]
+    .filter(Boolean)
+    .flatMap((value) => String(value).split(","));
+
+  return configured.reduce((origins, value) => {
+    try {
+      const url = new URL(value.trim());
+      if (url.protocol === "https:") {
+        origins.add(url.origin);
+      }
+    } catch {
+      // Invalid deployment configuration is ignored instead of weakening request validation.
+    }
+    return origins;
+  }, new Set(BUILT_IN_LLM_ORIGINS));
+}
+
+function isLocalOllamaUrl(url) {
+  return url.protocol === "http:" && url.port === "11434" && ["localhost", "127.0.0.1", "::1"].includes(url.hostname);
+}
+
+export function validateLlmBaseUrl(value, allowedOrigins = configuredLlmOrigins()) {
+  if (value === undefined || value === null || value === "") {
+    return undefined;
+  }
+
+  if (typeof value !== "string") {
+    throw new HttpError(400, "LLM baseUrl must be a URL.");
+  }
+
+  let url;
+  try {
+    url = new URL(value.trim());
+  } catch {
+    throw new HttpError(400, "LLM baseUrl must be a valid absolute URL.");
+  }
+
+  if (url.username || url.password || !["http:", "https:"].includes(url.protocol)) {
+    throw new HttpError(400, "LLM baseUrl must use HTTP(S) without embedded credentials.");
+  }
+
+  if (!isLocalOllamaUrl(url) && !allowedOrigins.has(url.origin)) {
+    throw new HttpError(400, "LLM baseUrl is not an approved provider endpoint.");
+  }
+
+  return url.href.replace(/\/+$/, "");
+}
+
+function normalizeLlmOverrides(llm) {
+  if (!llm || typeof llm !== "object") {
+    return undefined;
+  }
+
+  return {
+    apiKey: typeof llm.apiKey === "string" ? llm.apiKey : undefined,
+    baseUrl: validateLlmBaseUrl(llm.baseUrl),
+    model: typeof llm.model === "string" ? llm.model : undefined,
+    timeoutMs: typeof llm.timeoutMs === "number" ? llm.timeoutMs : undefined
+  };
+}
+
 export function requireNonEmptyQuery(value) {
   if (typeof value !== "string") {
     throw new HttpError(400, "query must be a string.");
@@ -65,12 +133,7 @@ export function normalizeRetrieveRequest(body = {}) {
     maxVisits: boundedInteger(body.maxVisits, QUERY_LIMITS.maxVisits, "maxVisits"),
     maxDepth: boundedInteger(body.maxDepth, QUERY_LIMITS.maxDepth, "maxDepth"),
     reasoner: normalizeReasoner(body.reasoner),
-    llm: body.llm && typeof body.llm === "object" ? {
-      apiKey: typeof body.llm.apiKey === "string" ? body.llm.apiKey : undefined,
-      baseUrl: typeof body.llm.baseUrl === "string" ? body.llm.baseUrl : undefined,
-      model: typeof body.llm.model === "string" ? body.llm.model : undefined,
-      timeoutMs: typeof body.llm.timeoutMs === "number" ? body.llm.timeoutMs : undefined
-    } : undefined
+    llm: normalizeLlmOverrides(body.llm)
   };
 }
 
