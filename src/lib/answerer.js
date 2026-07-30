@@ -387,6 +387,24 @@ export async function answerQuery(index, query, options = {}) {
   const candidates = buildEvidenceCandidates(retrieval.results, analysis);
   const answerEvidence = chooseAnswerEvidence(candidates, analysis, retrieval.results).slice(0, Number(options.evidenceLimit ?? 4));
   const { citationOrder, citations } = assignCitations(answerEvidence);
+  const retrievalConfidence = Number(retrieval.stats?.retrievalConfidence ?? 0);
+  const bestEvidenceScore = Number(answerEvidence[0]?.score ?? 0);
+  if (answerEvidence.length === 0 || (retrievalConfidence < 0.2 && bestEvidenceScore < 0.2)) {
+    return {
+      query,
+      answer: "No sufficiently relevant evidence was found in the indexed corpus.",
+      confidence: Number(Math.min(retrievalConfidence, bestEvidenceScore).toFixed(3)),
+      generation: {
+        mode: "abstained",
+        warnings: ["The retrieved evidence did not meet the minimum confidence threshold."]
+      },
+      analysis: retrieval.analysis,
+      citations: [],
+      evidence: [],
+      retrieval
+    };
+  }
+
   const synthesis = await synthesizeGroundedAnswer({
     query,
     analysis,

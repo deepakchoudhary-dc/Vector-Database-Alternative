@@ -11,6 +11,10 @@ node_modules/
 !.env.example
 .npmrc
 mythos.md
+improve.md
+
+
+
 
 # Runtime and generated outputs
 artifacts/

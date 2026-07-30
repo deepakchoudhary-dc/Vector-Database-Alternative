@@ -231,15 +231,25 @@ function createSummary(node) {
 }
 
 function hydrateMetadata(node, breadcrumb = []) {
+const MAX_CHILD_METADATA_CONTEXT = 12;
+
+function childMetadataContext(children) {
+  const sampled = children.slice(0, MAX_CHILD_METADATA_CONTEXT);
+  const titles = sampled.map((child) => child.title).join(" ");
+  const summaries = sampled.map((child) => child.summary).join(" ");
+  const omitted = children.length - sampled.length;
+  const coverageNote = omitted > 0 ? `${omitted} additional child sections are indexed separately.` : "";
+
+  return [titles, summaries, coverageNote].filter(Boolean).join(" ");
+}
+
   const nextBreadcrumb = [...breadcrumb, node.title];
 
   for (const child of node.children) {
     hydrateMetadata(child, nextBreadcrumb);
   }
 
-  const childTitles = node.children.map((child) => child.title).join(" ");
-  const childSummaries = node.children.map((child) => child.summary).join(" ");
-  const rawText = [node.title, node.content, childTitles, childSummaries].filter(Boolean).join(" ");
+  const rawText = [node.title, node.content, childMetadataContext(node.children)].filter(Boolean).join(" ");
 
   node.breadcrumb = nextBreadcrumb;
   node.keywords = topKeywords(rawText, 10);

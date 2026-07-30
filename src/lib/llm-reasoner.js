@@ -149,6 +149,19 @@ _detectionPromise = detectOllamaModel()
   });
 
 export function resolveLlmRuntimeConfig(overrides = {}) {
+function inferProvider(baseUrl) {
+  try {
+    const hostname = new URL(baseUrl).hostname.toLowerCase();
+    if (hostname === "localhost" || hostname === "127.0.0.1" || hostname === "::1") return "ollama";
+    if (hostname === "api.openai.com") return "openai";
+    if (hostname === "api.anthropic.com") return "anthropic";
+    if (hostname === "generativelanguage.googleapis.com") return "gemini";
+  } catch {
+    // The request validator returns clearer endpoint errors for user-supplied URLs.
+  }
+  return "compatible";
+}
+
   const apiKey = overrides.apiKey ?? process.env.LLM_API_KEY ?? "";
   const explicitBaseUrl = overrides.baseUrl ?? process.env.LLM_BASE_URL ?? process.env.OLLAMA_BASE_URL ?? "";
   const configuredBaseUrl = explicitBaseUrl || DEFAULT_OLLAMA_BASE_URL;
@@ -167,9 +180,9 @@ export function resolveLlmRuntimeConfig(overrides = {}) {
     _cachedOllamaModel ??
     DEFAULT_OLLAMA_MODEL;
   const timeoutMs = Number(overrides.timeoutMs ?? process.env.LLM_TIMEOUT_MS ?? 300000);
-  const provider = "ollama";
-  const requiresApiKey = false;
-  const configured = true;
+  const provider = inferProvider(baseUrl);
+  const requiresApiKey = provider !== "ollama";
+  const configured = Boolean(model) && (!requiresApiKey || Boolean(apiKey));
 
   return {
     apiKey,

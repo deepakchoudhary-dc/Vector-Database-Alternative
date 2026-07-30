@@ -1103,6 +1103,73 @@ function findEndOfCentralDirectory(buffer) {
 }
 
 function extractZipEntry(buffer, targetName) {
+const ZIP_ENTRY_LIMIT = 10_000;
+const ZIP_ENTRY_EXPANDED_LIMIT = 40 * 1024 * 1024;
+const ZIP_TOTAL_EXPANDED_LIMIT = 100 * 1024 * 1024;
+
+function validateZipArchive(buffer) {
+  const eocdOffset = findEndOfCentralDirectory(buffer);
+  const entryCount = buffer.readUInt16LE(eocdOffset + 10);
+  if (entryCount > ZIP_ENTRY_LIMIT) throw new Error(`ZIP archive contains too many entries (maximum ${ZIP_ENTRY_LIMIT}).`);
+
+  let offset = buffer.readUInt32LE(eocdOffset + 16);
+  let totalExpanded = 0;
+  for (let index = 0; index < entryCount; index += 1) {
+    if (offset + 46 > buffer.length || buffer.readUInt32LE(offset) !== 0x02014b50) throw new Error("Invalid ZIP central directory header.");
+    const expandedSize = buffer.readUInt32LE(offset + 24);
+    const fileNameLength = buffer.readUInt16LE(offset + 28);
+    const extraLength = buffer.readUInt16LE(offset + 30);
+    const commentLength = buffer.readUInt16LE(offset + 32);
+    const nextOffset = offset + 46 + fileNameLength + extraLength + commentLength;
+    if (nextOffset > buffer.length) throw new Error("Invalid ZIP central directory entry length.");
+    if (expandedSize > ZIP_ENTRY_EXPANDED_LIMIT) throw new Error(`ZIP entry exceeds the maximum expanded size of ${ZIP_ENTRY_EXPANDED_LIMIT} bytes.`);
+    totalExpanded += expandedSize;
+    if (totalExpanded > ZIP_TOTAL_EXPANDED_LIMIT) throw new Error(`ZIP archive exceeds the maximum total expanded size of ${ZIP_TOTAL_EXPANDED_LIMIT} bytes.`);
+    offset = nextOffset;
+  }
+}
+
+const MAX_ZIP_ENTRY_COUNT = 10_000;
+const MAX_ZIP_ENTRY_UNCOMPRESSED_BYTES = 40 * 1024 * 1024;
+const MAX_ZIP_TOTAL_UNCOMPRESSED_BYTES = 100 * 1024 * 1024;
+
+function assertSafeZipArchive(buffer) {
+  const eocdOffset = findEndOfCentralDirectory(buffer);
+  const centralDirectoryOffset = buffer.readUInt32LE(eocdOffset + 16);
+  const entryCount = buffer.readUInt16LE(eocdOffset + 10);
+
+  if (entryCount > MAX_ZIP_ENTRY_COUNT) {
+    throw new Error(`ZIP archive contains too many entries (maximum ${MAX_ZIP_ENTRY_COUNT}).`);
+  }
+
+  let offset = centralDirectoryOffset;
+  let totalUncompressedBytes = 0;
+  for (let index = 0; index < entryCount; index += 1) {
+    if (offset + 46 > buffer.length || buffer.readUInt32LE(offset) !== 0x02014b50) {
+      throw new Error("Invalid ZIP central directory header.");
+    }
+
+    const uncompressedSize = buffer.readUInt32LE(offset + 24);
+    const fileNameLength = buffer.readUInt16LE(offset + 28);
+    const extraLength = buffer.readUInt16LE(offset + 30);
+    const commentLength = buffer.readUInt16LE(offset + 32);
+    const entryEnd = offset + 46 + fileNameLength + extraLength + commentLength;
+
+    if (entryEnd > buffer.length) {
+      throw new Error("Invalid ZIP central directory entry length.");
+    }
+    if (uncompressedSize > MAX_ZIP_ENTRY_UNCOMPRESSED_BYTES) {
+      throw new Error(`ZIP entry exceeds the maximum expanded size of ${MAX_ZIP_ENTRY_UNCOMPRESSED_BYTES} bytes.`);
+    }
+
+    totalUncompressedBytes += uncompressedSize;
+    if (totalUncompressedBytes > MAX_ZIP_TOTAL_UNCOMPRESSED_BYTES) {
+      throw new Error(`ZIP archive exceeds the maximum total expanded size of ${MAX_ZIP_TOTAL_UNCOMPRESSED_BYTES} bytes.`);
+    }
+    offset = entryEnd;
+  }
+}
+
   const normalizedTargetName = targetName.replace(/\\/g, "/");
   const eocdOffset = findEndOfCentralDirectory(buffer);
   const centralDirectoryOffset = buffer.readUInt32LE(eocdOffset + 16);
@@ -1221,6 +1288,7 @@ function parsePresentationXml(xml, slideNumber) {
 }
 
 function parsePptxBuffer(buffer) {
+  validateZipArchive(buffer);
   const slideEntries = listZipEntries(buffer)
     .filter((entry) => /^ppt\/slides\/slide\d+\.xml$/i.test(entry))
     .sort((left, right) => {
@@ -1273,9 +1341,11 @@ function parseWorksheetXml(xml, sharedStrings, sheetNumber) {
 }
 
 function parseXlsxBuffer(buffer) {
+  validateZipArchive(buffer);
   const entries = listZipEntries(buffer);
   let sharedStrings = [];
 
+  validateZipArchive(buffer);
   if (entries.includes("xl/sharedStrings.xml")) {
     sharedStrings = parseSharedStrings(extractZipEntry(buffer, "xl/sharedStrings.xml"));
   }
