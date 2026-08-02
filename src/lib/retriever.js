@@ -47,6 +47,7 @@ function scoreNodeWithCyber(node, analysis) {
     cyber: { profiles: alignedProfiles.map((profile) => profile.name), matches: cyberMatches, boost }
   };
 }
+
 function createLookup(index) {
   const entries = [];
 
@@ -129,8 +130,15 @@ class ResilientReasoner {
     const runtime = resolveLlmRuntimeConfig(options.llm);
     const shouldUseLlm = mode === "llm" || (mode === "auto" && runtime.configured);
     if (shouldUseLlm) {
-      this.llm = new OpenAICompatibleReasoner(options.llm);
-      this.mode = "llm";
+      try {
+        this.llm = new OpenAICompatibleReasoner(options.llm);
+        this.mode = "llm";
+      } catch (err) {
+        this.llm = null;
+        this.mode = "heuristic";
+        this.stats.llmFallbacks += 1;
+        this.stats.warnings.push(err instanceof Error ? err.message : String(err));
+      }
     } else {
       this.llm = null;
       this.mode = "heuristic";

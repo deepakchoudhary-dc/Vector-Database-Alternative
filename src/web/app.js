@@ -70,9 +70,8 @@ const state = {
   llmProvider: localStorage.getItem("mythos-llm-provider") ?? "none",
   llmBaseUrl: localStorage.getItem("mythos-llm-base-url") ?? "",
   llmModel: localStorage.getItem("mythos-llm-model") ?? "",
-  // Secrets must not survive the browser session. Keep an optional key only in
-  // memory; endpoint/model preferences remain safe to persist.
-  llmApiKey: "",
+  // Keep optional key in sessionStorage so browser refresh doesn't wipe key during active session
+  llmApiKey: sessionStorage.getItem("mythos-llm-api-key") ?? "",
   llmTimeout: localStorage.getItem("mythos-llm-timeout") ?? "",
   toastTimer: null,
   darkMode: localStorage.getItem("mythos-dark") ?? "auto"
@@ -983,7 +982,7 @@ elements.llmProviderInput.addEventListener("change", () => {
     elements.llmTimeoutInput.value = "120000";
   } else if (provider === "gemini") {
     elements.llmBaseUrlInput.value = "https://generativelanguage.googleapis.com/v1beta/openai";
-    elements.llmModelInput.value = "gemini-1.5-flash";
+    elements.llmModelInput.value = "gemini-2.0-flash";
     elements.llmApiKeyInput.placeholder = "AIzaSy... (Gemini Key)";
     elements.llmTimeoutInput.value = "120000";
   } else if (provider === "none") {
@@ -998,7 +997,8 @@ elements.llmProviderInput.addEventListener("change", () => {
 elements.saveApiKeyBtn.addEventListener("click", (event) => {
   event.preventDefault();
   state.llmProvider = elements.llmProviderInput.value;
-  state.llmBaseUrl = elements.llmBaseUrlInput.value.trim();
+  let rawBaseUrl = elements.llmBaseUrlInput.value.trim().replace(/\/chat\/completions\/?$/i, "");
+  state.llmBaseUrl = rawBaseUrl.replace(/\/+$/, "");
   state.llmModel = elements.llmModelInput.value.trim();
   state.llmApiKey = elements.llmApiKeyInput.value.trim();
   state.llmTimeout = elements.llmTimeoutInput.value.trim();
@@ -1017,6 +1017,11 @@ elements.saveApiKeyBtn.addEventListener("click", (event) => {
     localStorage.removeItem("mythos-llm-model");
   }
 
+  if (state.llmApiKey) {
+    sessionStorage.setItem("mythos-llm-api-key", state.llmApiKey);
+  } else {
+    sessionStorage.removeItem("mythos-llm-api-key");
+  }
   localStorage.removeItem("mythos-llm-api-key");
 
   if (state.llmTimeout) {

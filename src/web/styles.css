@@ -893,7 +893,7 @@ textarea:focus-visible,
 /* ── Detail Grid ────────────────────────────────────────────────── */
 .detail-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(320px, 0.85fr);
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
   gap: 20px;
 }
 
@@ -931,8 +931,11 @@ textarea:focus-visible,
 .result-card,
 .trace-card,
 .citation-card {
+  min-width: 0;
   padding: 16px;
   animation: fadeUp 0.4s ease both;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .result-card:nth-child(1) { animation-delay: 0s; }
@@ -952,6 +955,15 @@ textarea:focus-visible,
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
+  min-width: 0;
+}
+
+.result-card__top > div,
+.trace-card__top > div,
+.citation-card__top > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .result-card__title,
@@ -966,6 +978,8 @@ textarea:focus-visible,
   margin-top: 3px;
   color: var(--muted);
   font-size: 0.72rem;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .result-card p,
@@ -993,15 +1007,22 @@ textarea:focus-visible,
   flex-wrap: wrap;
   gap: 5px;
   margin-top: 10px;
+  max-width: 100%;
 }
 
 .chip {
+  display: inline-block;
+  max-width: 100%;
   padding: 4px 8px;
   border-radius: 6px;
   background: var(--accent-soft);
   color: var(--accent);
   font-size: 0.66rem;
   font-weight: 650;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: middle;
 }
 
 /* ── Citation Grid ──────────────────────────────────────────────── */

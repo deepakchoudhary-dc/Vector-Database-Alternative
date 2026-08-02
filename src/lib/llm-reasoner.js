@@ -14,19 +14,20 @@ function extractJson(text) {
 }
 
 function classifyHttpError(status, body) {
+  const detail = body ? ` Details: ${body}` : "";
   if (status === 401 || status === 403) {
-    return `LLM authentication failed (${status}). Check your LLM_API_KEY.`;
+    return `LLM authentication failed (${status}).${detail || " Check your LLM_API_KEY."}`;
   }
   if (status === 429) {
-    return `LLM rate limit exceeded (429). Wait a moment and retry, or switch to a higher-quota plan.`;
+    return `LLM rate limit exceeded (429).${detail || " Wait a moment and retry, or switch to a higher-quota plan."}`;
   }
   if (status === 404) {
-    return `LLM model endpoint not found (404). Check LLM_BASE_URL and LLM_MODEL.`;
+    return `LLM model endpoint not found (404).${detail || " Check LLM_BASE_URL and LLM_MODEL."}`;
   }
   if (status >= 500) {
-    return `LLM service error (${status}). The provider may be experiencing issues.`;
+    return `LLM service error (${status}).${detail || " The provider may be experiencing issues."}`;
   }
-  return `LLM request failed with ${status}: ${body}`;
+  return `LLM request failed with ${status}:${detail}`;
 }
 
 async function sleepMs(ms) {
@@ -38,6 +39,27 @@ const DEFAULT_OLLAMA_MODEL = "llama3";
 
 function trimTrailingSlash(value) {
   return value.replace(/\/+$/, "");
+}
+
+export function normalizeBaseUrl(inputUrl) {
+  if (!inputUrl || typeof inputUrl !== "string") {
+    return "";
+  }
+
+  let url = inputUrl.trim();
+  url = trimTrailingSlash(url);
+  url = url.replace(/\/chat\/completions\/?$/i, "");
+  url = trimTrailingSlash(url);
+
+  if (url.includes("://localhost:")) {
+    url = url.replace("://localhost:", "://127.0.0.1:");
+  } else if (url.includes("://localhost/")) {
+    url = url.replace("://localhost/", "://127.0.0.1/");
+  } else if (url === "http://localhost") {
+    url = "http://127.0.0.1";
+  }
+
+  return url;
 }
 
 function isLocalOllamaBaseUrl(baseUrl) {
@@ -79,15 +101,7 @@ let _availableModels = [];
 let _detectionPromise = null;
 
 export async function detectOllamaModel(baseUrl = DEFAULT_OLLAMA_BASE_URL) {
-  let url = trimTrailingSlash(baseUrl);
-  if (url.includes("://localhost:")) {
-    url = url.replace("://localhost:", "://127.0.0.1:");
-  } else if (url.includes("://localhost/")) {
-    url = url.replace("://localhost/", "://127.0.0.1/");
-  } else if (url === "http://localhost") {
-    url = "http://127.0.0.1";
-  }
-
+  const url = normalizeBaseUrl(baseUrl);
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 3000);
   try {
@@ -149,30 +163,23 @@ _detectionPromise = detectOllamaModel()
   });
 
 export function resolveLlmRuntimeConfig(overrides = {}) {
-function inferProvider(baseUrl) {
-  try {
-    const hostname = new URL(baseUrl).hostname.toLowerCase();
-    if (hostname === "localhost" || hostname === "127.0.0.1" || hostname === "::1") return "ollama";
-    if (hostname === "api.openai.com") return "openai";
-    if (hostname === "api.anthropic.com") return "anthropic";
-    if (hostname === "generativelanguage.googleapis.com") return "gemini";
-  } catch {
-    // The request validator returns clearer endpoint errors for user-supplied URLs.
+  function inferProvider(baseUrl) {
+    try {
+      const hostname = new URL(baseUrl).hostname.toLowerCase();
+      if (hostname === "localhost" || hostname === "127.0.0.1" || hostname === "::1") return "ollama";
+      if (hostname === "api.openai.com") return "openai";
+      if (hostname === "api.anthropic.com") return "anthropic";
+      if (hostname === "generativelanguage.googleapis.com") return "gemini";
+    } catch {
+      // The request validator returns clearer endpoint errors for user-supplied URLs.
+    }
+    return "compatible";
   }
-  return "compatible";
-}
 
   const apiKey = overrides.apiKey ?? process.env.LLM_API_KEY ?? "";
   const explicitBaseUrl = overrides.baseUrl ?? process.env.LLM_BASE_URL ?? process.env.OLLAMA_BASE_URL ?? "";
   const configuredBaseUrl = explicitBaseUrl || DEFAULT_OLLAMA_BASE_URL;
-  let baseUrl = trimTrailingSlash(configuredBaseUrl);
-  if (baseUrl.includes("://localhost:")) {
-    baseUrl = baseUrl.replace("://localhost:", "://127.0.0.1:");
-  } else if (baseUrl.includes("://localhost/")) {
-    baseUrl = baseUrl.replace("://localhost/", "://127.0.0.1/");
-  } else if (baseUrl === "http://localhost") {
-    baseUrl = "http://127.0.0.1";
-  }
+  const baseUrl = normalizeBaseUrl(configuredBaseUrl);
   const model =
     overrides.model ??
     process.env.LLM_MODEL ??
@@ -221,7 +228,8 @@ export class OpenAICompatibleClient {
       const startedAt = Date.now();
 
       try {
-        const response = await fetch(`${this.baseUrl}/chat/completions`, {
+        const endpoint = `${this.baseUrl}/chat/completions`;
+        const response = await fetch(endpoint, {
           method: "POST",
           headers: {
             "content-type": "application/json",
@@ -428,7 +436,7 @@ export async function checkLlmAvailability(options = {}) {
       _cachedOllamaModel = resolvedModel;
     }
 
-    const available = response.ok || models.length > 0;
+    const available = response.ok || models.length > 0 || (runtime.requiresApiKey && Boolean(runtime.apiKey));
     return {
       ...runtime,
       model: resolvedModel,
@@ -475,8 +483,8 @@ export async function checkLlmAvailability(options = {}) {
 
     return {
       ...runtime,
-      available: false,
-      status: "unreachable",
+      available: Boolean(runtime.apiKey),
+      status: runtime.apiKey ? "available" : "unreachable",
       models: []
     };
   } finally {

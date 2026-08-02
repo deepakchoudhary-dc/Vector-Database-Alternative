@@ -91,6 +91,8 @@ export function validateLlmBaseUrl(value, allowedOrigins = configuredLlmOrigins(
     throw new HttpError(400, "LLM baseUrl is not an approved provider endpoint.");
   }
 
+  const cleanedPath = url.pathname.replace(/\/chat\/completions\/?$/i, "");
+  url.pathname = cleanedPath;
   return url.href.replace(/\/+$/, "");
 }
 
