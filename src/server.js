@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 import { createServer } from "node:http";
+import { createHash, timingSafeEqual } from "node:crypto";
 import { access, readFile, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -76,13 +77,18 @@ function normalizeIndexMode(value) {
   return mode;
 }
 
+function bearerTokenMatches(received, expected) {
+  const digest = (value) => createHash("sha256").update(value).digest();
+  return timingSafeEqual(digest(received), digest(expected));
+}
+
 function requireApiAccess(request, pathname) {
   if (!API_KEY || pathname === "/api/health") {
     return;
   }
 
   const authorization = String(request.headers.authorization ?? "");
-  if (authorization !== `Bearer ${API_KEY}`) {
+  if (!bearerTokenMatches(authorization, `Bearer ${API_KEY}`)) {
     throw new HttpError(401, "A valid API bearer token is required.");
   }
 }
@@ -128,19 +134,17 @@ function commonHeaders(contentType, options = {}) {
     "vary": "Origin"
   };
 
-  if (process.env.NODE_ENV === "production") {
-    headers["content-security-policy"] = [
-      "default-src 'self'",
-      "script-src 'self'",
-      "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-      "font-src 'self' https://fonts.gstatic.com",
-      "img-src 'self' data:",
-      "connect-src 'self'",
-      "object-src 'none'",
-      "base-uri 'self'",
-      "frame-ancestors 'none'"
-    ].join("; ");
-  }
+  headers["content-security-policy"] = [
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "font-src 'self' https://fonts.gstatic.com",
+    "img-src 'self' data:",
+    "connect-src 'self'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "frame-ancestors 'none'"
+  ].join("; ");
 
   return headers;
 }

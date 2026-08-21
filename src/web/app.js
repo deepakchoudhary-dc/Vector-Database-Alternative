@@ -61,7 +61,8 @@ const elements = {
   llmBaseUrlInput: $("#llmBaseUrlInput"),
   llmModelInput: $("#llmModelInput"),
   llmApiKeyInput: $("#llmApiKeyInput"),
-  llmTimeoutInput: $("#llmTimeoutInput")
+  llmTimeoutInput: $("#llmTimeoutInput"),
+  serverTokenInput: $("#serverTokenInput")
 };
 
 const state = {
@@ -73,6 +74,7 @@ const state = {
   // Keep optional key in sessionStorage so browser refresh doesn't wipe key during active session
   llmApiKey: sessionStorage.getItem("mythos-llm-api-key") ?? "",
   llmTimeout: localStorage.getItem("mythos-llm-timeout") ?? "",
+  serverToken: sessionStorage.getItem("mythos-server-token") ?? "",
   toastTimer: null,
   darkMode: localStorage.getItem("mythos-dark") ?? "auto"
 };
@@ -157,7 +159,7 @@ function showToast(message, type = "info") {
 async function request(url, options = {}) {
   const headers = {
     ...(options.body ? { "content-type": "application/json" } : {}),
-    ...(state.apiKey ? { authorization: `Bearer ${state.apiKey}` } : {}),
+    ...(state.serverToken ? { authorization: `Bearer ${state.serverToken}` } : {}),
     ...(options.headers ?? {})
   };
   const response = await fetch(url, {
@@ -954,6 +956,7 @@ elements.securityBtn.addEventListener("click", () => {
   elements.llmModelInput.value = state.llmModel;
   elements.llmApiKeyInput.value = state.llmApiKey;
   elements.llmTimeoutInput.value = state.llmTimeout;
+  elements.serverTokenInput.value = state.serverToken;
   elements.securityDialog.showModal();
 });
 
@@ -1002,6 +1005,7 @@ elements.saveApiKeyBtn.addEventListener("click", (event) => {
   state.llmModel = elements.llmModelInput.value.trim();
   state.llmApiKey = elements.llmApiKeyInput.value.trim();
   state.llmTimeout = elements.llmTimeoutInput.value.trim();
+  state.serverToken = elements.serverTokenInput.value.trim();
 
   localStorage.setItem("mythos-llm-provider", state.llmProvider);
 
@@ -1030,9 +1034,15 @@ elements.saveApiKeyBtn.addEventListener("click", (event) => {
     localStorage.removeItem("mythos-llm-timeout");
   }
 
+  if (state.serverToken) {
+    sessionStorage.setItem("mythos-server-token", state.serverToken);
+  } else {
+    sessionStorage.removeItem("mythos-server-token");
+  }
+
   elements.securityDialog.close();
   refreshStatus().catch((error) => showToast(error.message, "error"));
-  showToast("LLM settings saved. The API key stays only in this browser session.");
+  showToast("Settings saved. Keys stay only in this browser session.");
 });
 
 // Theme toggle

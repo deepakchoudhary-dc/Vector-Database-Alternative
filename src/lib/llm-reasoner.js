@@ -231,6 +231,7 @@ export class OpenAICompatibleClient {
         const endpoint = `${this.baseUrl}/chat/completions`;
         const response = await fetch(endpoint, {
           method: "POST",
+          redirect: "error",
           headers: {
             "content-type": "application/json",
             ...(this.apiKey ? { authorization: `Bearer ${this.apiKey}` } : {})
@@ -394,6 +395,7 @@ export async function checkLlmAvailability(options = {}) {
   const timeout = setTimeout(() => controller.abort(), Math.min(runtime.timeoutMs, 8000));
   try {
     const response = await fetch(`${runtime.baseUrl}/models`, {
+      redirect: "error",
       headers: runtime.apiKey ? { authorization: `Bearer ${runtime.apiKey}` } : {},
       signal: controller.signal
     });

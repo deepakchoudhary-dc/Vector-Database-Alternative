@@ -202,8 +202,13 @@ export function parseDocxXml(xml) {
 export function parseJsonContent(raw) {
   const value = JSON.parse(raw);
   const lines = [];
+  const MAX_JSON_DEPTH = 48;
 
   function visit(entry, key, depth) {
+    if (depth > MAX_JSON_DEPTH) {
+      throw new Error(`JSON nesting exceeds the maximum supported depth of ${MAX_JSON_DEPTH}.`);
+    }
+
     const heading = "#".repeat(Math.max(1, Math.min(depth, 6)));
 
     if (Array.isArray(entry)) {

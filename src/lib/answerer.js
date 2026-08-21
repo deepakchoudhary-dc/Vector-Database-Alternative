@@ -364,7 +364,7 @@ async function synthesizeGroundedAnswer({ query, analysis, evidence, citationOrd
       throw new Error("The generated answer did not contain valid evidence citations.");
     }
 
-    const modelConfidence = Math.max(0, Math.min(1, Number(parsed.confidence ?? fallbackConfidence)));
+    const modelConfidence = coerceModelConfidence(parsed.confidence, fallbackConfidence);
     return {
       answer,
       confidence: modelConfidence * 0.55 + fallbackConfidence * 0.45,
@@ -379,6 +379,11 @@ async function synthesizeGroundedAnswer({ query, analysis, evidence, citationOrd
       warnings: [error instanceof Error ? error.message : String(error)]
     };
   }
+}
+
+export function coerceModelConfidence(value, fallback) {
+  const numeric = Number(value ?? fallback);
+  return Math.max(0, Math.min(1, Number.isFinite(numeric) ? numeric : fallback));
 }
 
 export async function answerQuery(index, query, options = {}) {

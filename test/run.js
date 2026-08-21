@@ -2,11 +2,12 @@ import assert from "node:assert/strict";
 import os from "node:os";
 import path from "node:path";
 import { promises as fs } from "node:fs";
-import { answerQuery } from "../src/lib/answerer.js";
+import { answerQuery, coerceModelConfidence } from "../src/lib/answerer.js";
 import { inspectTree } from "../src/lib/baseline.js";
 import { clearStoredDocuments, writeUploadedDocuments } from "../src/lib/corpus-store.js";
+import { parseJsonContent } from "../src/lib/document-parsers.js";
 import { compareStrategies, evaluateIndex } from "../src/lib/evaluator.js";
-import { collectDocuments, collectDocumentsWithDiagnostics } from "../src/lib/fs-documents.js";
+import { collectDocuments, collectDocumentsWithDiagnostics, writeJson } from "../src/lib/fs-documents.js";
 import { buildIndex } from "../src/lib/indexer.js";
 import { resolveLlmRuntimeConfig } from "../src/lib/llm-reasoner.js";
 import { FixedWindowRateLimiter, normalizeAnswerRequest, normalizeBenchmarkRequest, normalizeRetrieveRequest, validateLlmBaseUrl } from "../src/lib/request-controls.js";
@@ -475,6 +476,108 @@ Payment obligations accrued before termination survive termination for three yea
     assert.equal(remoteMock.requiresApiKey, false);
     assert.equal(remoteMock.configured, true);
   }
+
+  // Security: client-supplied LLM timeout is clamped, omission stays env-driven
+  {
+    const clamped = normalizeRetrieveRequest({ query: "ok", llm: { timeoutMs: 45000 } });
+    assert.equal(clamped.llm.timeoutMs, 45000);
+
+    const omitted = normalizeRetrieveRequest({ query: "ok", llm: {} });
+    assert.equal(omitted.llm.timeoutMs, undefined);
+
+    await assert.rejects(
+      Promise.resolve().then(() => normalizeRetrieveRequest({ query: "ok", llm: { timeoutMs: 999999999 } })),
+      /llm.timeoutMs must be between/i
+    );
+
+    await assert.rejects(
+      Promise.resolve().then(() => normalizeRetrieveRequest({ query: "ok", llm: { timeoutMs: 5 } })),
+      /llm.timeoutMs must be between/i
+    );
+  }
+
+  // Security: non-numeric model confidence falls back instead of poisoning payloads with NaN
+  {
+    assert.equal(coerceModelConfidence(0.7, 0.42), 0.7);
+    assert.equal(coerceModelConfidence(undefined, 0.42), 0.42);
+    assert.equal(coerceModelConfidence("high", 0.42), 0.42);
+    assert.equal(coerceModelConfidence(Number.NaN, 0.42), 0.42);
+    assert.equal(coerceModelConfidence(5, 0.42), 1);
+    assert.equal(coerceModelConfidence(-3, 0.42), 0);
+  }
+
+  // Integrity: node ids are unique across parents even for identical passages
+  {
+    const index = buildIndex([
+      {
+        path: "/tmp/duplicate-passages.md",
+        text: `# Duplicate Passage Probe
+
+## Alpha
+
+See below.
+
+Additional alpha context sentence follows the repeated opener here.
+
+## Beta
+
+See below.
+
+Additional beta context sentence follows the repeated opener here.`
+      }
+    ]);
+
+    const ids = [];
+    const walk = (node) => {
+      ids.push(node.id);
+      node.children.forEach(walk);
+    };
+    index.documents.forEach(walk);
+
+    assert.equal(new Set(ids).size, ids.length, "expected every node id to be unique");
+    assert.ok(ids.every((id) => /^[0-9a-f]{16}$/.test(id)), "expected ids to be 64-bit hex digests");
+  }
+
+  // Integrity: documents whose text yields zero searchable tokens produce an explicit warning
+  {
+    const cjkSentence = "这是一段用于验证分词器行为的中文文本内容。";
+    const index = buildIndex([
+      {
+        path: "/tmp/cjk.md",
+        text: `# 中文文档
+
+${cjkSentence.repeat(6)}`
+      }
+    ]);
+
+    const warnings = index.documents[0].metadata.warnings;
+    assert.ok(
+      warnings.some((warning) => /no searchable terms/i.test(warning)),
+      `expected a no-searchable-terms warning, got: ${JSON.stringify(warnings)}`
+    );
+  }
+
+  // Security: deeply nested JSON fails with a bounded error instead of crashing the parser
+  {
+    const shallow = parseJsonContent(JSON.stringify({ alpha: { beta: [1, 2] } }));
+    assert.ok(shallow.includes("alpha"));
+
+    const deepInput = `${'{"nested":'.repeat(60)}null${"}".repeat(60)}`;
+    assert.throws(() => parseJsonContent(deepInput), /maximum supported depth/i);
+  }
+
+  // Integrity: writeJson persists atomically and leaves no temp artifacts
+  {
+    const tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), "mythos-write-json-"));
+    const target = path.join(tempRoot, "nested", "index.json");
+    await writeJson(target, { ok: true, count: 2 });
+
+    assert.deepEqual(JSON.parse(await fs.readFile(target, "utf8")), { ok: true, count: 2 });
+    const siblings = await fs.readdir(path.dirname(target));
+    assert.deepEqual(siblings, ["index.json"], "expected no leftover temp files");
+    await fs.rm(tempRoot, { recursive: true, force: true });
+  }
+
 
   // Edge case: empty document
   {

@@ -144,12 +144,14 @@ export function extractiveSummary(text, maxSentences = 2) {
 }
 
 export function stableHash(value) {
-  let hash = 2166136261;
+  let laneA = 2166136261;
+  let laneB = 374761393;
 
   for (let index = 0; index < value.length; index += 1) {
-    hash ^= value.charCodeAt(index);
-    hash = Math.imul(hash, 16777619);
+    const code = value.charCodeAt(index);
+    laneA = Math.imul(laneA ^ code, 16777619);
+    laneB = Math.imul(laneB ^ code, 668265263);
   }
 
-  return (hash >>> 0).toString(16).padStart(8, "0");
+  return `${(laneA >>> 0).toString(16).padStart(8, "0")}${(laneB >>> 0).toString(16).padStart(8, "0")}`;
 }

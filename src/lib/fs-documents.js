@@ -120,8 +120,17 @@ export async function ensureParentDirectory(filePath) {
 }
 
 export async function writeJson(filePath, data) {
-  await ensureParentDirectory(filePath);
-  await fs.writeFile(path.resolve(filePath), `${JSON.stringify(data, null, 2)}\n`, "utf8");
+  const resolvedPath = path.resolve(filePath);
+  await ensureParentDirectory(resolvedPath);
+  const tempPath = `${resolvedPath}.${process.pid}.${Date.now()}.tmp`;
+
+  try {
+    await fs.writeFile(tempPath, `${JSON.stringify(data, null, 2)}\n`, "utf8");
+    await fs.rename(tempPath, resolvedPath);
+  } catch (error) {
+    await fs.rm(tempPath, { force: true }).catch(() => {});
+    throw error;
+  }
 }
 
 export async function readJson(filePath) {

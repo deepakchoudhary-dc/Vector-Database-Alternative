@@ -15,6 +15,10 @@ export const RATE_LIMITS = {
   maxRequests: 180
 };
 
+export const LLM_LIMITS = {
+  timeoutMs: { min: 1000, max: 600_000, defaultValue: 300_000 }
+};
+
 function boundedInteger(value, bounds, label) {
   const numeric = Number(value ?? bounds.defaultValue);
 
@@ -96,6 +100,14 @@ export function validateLlmBaseUrl(value, allowedOrigins = configuredLlmOrigins(
   return url.href.replace(/\/+$/, "");
 }
 
+function normalizeLlmTimeoutMs(value) {
+  if (value === undefined || value === null || value === "") {
+    return undefined;
+  }
+
+  return boundedInteger(value, LLM_LIMITS.timeoutMs, "llm.timeoutMs");
+}
+
 function normalizeLlmOverrides(llm) {
   if (!llm || typeof llm !== "object") {
     return undefined;
@@ -105,7 +117,7 @@ function normalizeLlmOverrides(llm) {
     apiKey: typeof llm.apiKey === "string" ? llm.apiKey : undefined,
     baseUrl: validateLlmBaseUrl(llm.baseUrl),
     model: typeof llm.model === "string" ? llm.model : undefined,
-    timeoutMs: typeof llm.timeoutMs === "number" ? llm.timeoutMs : undefined
+    timeoutMs: normalizeLlmTimeoutMs(llm.timeoutMs)
   };
 }
 

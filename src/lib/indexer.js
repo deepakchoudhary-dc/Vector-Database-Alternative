@@ -1,4 +1,4 @@
-import { extractiveSummary, normalizeWhitespace, preview, splitIntoParagraphs, splitIntoSentences, stableHash, topKeywords } from "./text-core.js";
+import { extractiveSummary, normalizeWhitespace, preview, splitIntoParagraphs, splitIntoSentences, stableHash, tokenize, topKeywords } from "./text-core.js";
 
 const PAGE_MARKER = /^<!--\s*mythos-page:(\d+)\s*-->$/i;
 
@@ -16,7 +16,7 @@ function createNode({
   ordinal = 0,
   metadata = null
 }) {
-  const base = `${sourcePath}:${kind}:${level}:${ordinal}:${title}`;
+  const base = `${sourcePath}:${kind}:${level}:${ordinal}:${parentId ?? "root"}:${title}`;
 
   return {
     id: stableHash(base),
@@ -280,6 +280,10 @@ function assessTextQuality(text, metadata = {}) {
 
   if (replacementCharacters > 3) {
     warnings.push("Extracted text contains invalid replacement characters.");
+  }
+
+  if (normalized.length >= 80 && tokenize(normalized).length === 0) {
+    warnings.push("No searchable terms were extracted. The text may use a script the tokenizer does not support, so the document will not match queries.");
   }
 
   return {

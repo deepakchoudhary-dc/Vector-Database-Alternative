@@ -262,6 +262,11 @@
             <span>LLM Timeout (ms)</span>
             <input id="llmTimeoutInput" type="number" min="1000" max="600000" placeholder="e.g. 300000">
           </label>
+          <label class="field" style="margin-top:8px;">
+            <span>Server Access Token</span>
+            <input id="serverTokenInput" type="password" autocomplete="off" placeholder="MYTHOS_API_KEY (leave empty for local mode)">
+            <small class="field__hint">Required only when the server runs with MYTHOS_API_KEY set; kept for this browser session only.</small>
+          </label>
         </fieldset>
 
         <div class="dialog__actions">
